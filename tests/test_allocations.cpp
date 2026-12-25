@@ -1,6 +1,7 @@
 // Proves that processing never touches the heap. The C allocator itself is
 // replaced, so this catches malloc and free as well as new and delete, from any
 // library. Own executable, because the replacement affects the whole program.
+#include "audio/live_chain.hpp"
 #include "dsp/amp_chain.hpp"
 #include "tests/check.hpp"
 
@@ -85,6 +86,28 @@ TEST_CASE(no_allocations)
 
         watching = true;
         chain.process(source.data(), out.data(), kBlocks[random() % kBlocks.size()]);
+        watching = false;
+    }
+    CHECK_MSG(calls == 0, std::to_string(calls) + " allocator calls");
+}
+
+/// The same for the layer that the JACK callback calls.
+TEST_CASE(no_allocations_live)
+{
+    calls = 0;
+    LiveChain live;
+    live.params().setMuted(false);
+    const auto in = guitar(0.5, 2048);
+    std::vector<float> left(in.size());
+    std::vector<float> right(in.size());
+    for (int block = 0; block < 200; ++block) {
+        if (block % 50 == 0) {
+            live.setSessionRate(block % 100 == 0 ? 44100 : 48000);
+            if (block != 150)  // also run with an update outstanding
+                live.update();
+        }
+        watching = true;
+        live.process(block % 9 == 0 ? nullptr : in.data(), left.data(), block % 7 == 0 ? nullptr : right.data(), in.size());
         watching = false;
     }
     CHECK_MSG(calls == 0, std::to_string(calls) + " allocator calls");

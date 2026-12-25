@@ -1,0 +1,100 @@
+#include "audio/live_chain.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <stdexcept>
+#include <thread>
+
+namespace ampie {
+
+namespace {
+/// Assumed until a server says otherwise, so that IRs can be checked at once.
+constexpr unsigned kInitialRate = 48000;
+constexpr std::size_t kChunk = 256;
+}  // namespace
+
+LiveChain::LiveChain() : sessionRate_(kInitialRate)
+{
+    params().setMuted(true);
+    prepare(kInitialRate);
+}
+
+void LiveChain::process(const float* in, float* left, float* right, std::size_t n) noexcept
+{
+    inProcess_.store(true);
+    const unsigned prepared = preparedRate_.load();
+    const bool ready = prepared != 0 && prepared == sessionRate_.load();
+
+    // Working in a local buffer allows for missing outputs and for a server
+    // that hands out the same buffer twice.
+    float chunk[kChunk];
+    for (std::size_t done = 0; done < n;) {
+        const std::size_t count = std::min(n - done, kChunk);
+        if (in && ready)
+            std::copy_n(in + done, count, chunk);
+        else
+            std::fill_n(chunk, count, 0.0f);
+        if (ready)
+            chain_.process(chunk, chunk, count);
+        for (float* out : {left, right})
+            if (out)
+                std::copy_n(chunk, count, out + done);
+        done += count;
+    }
+    inProcess_.store(false);
+}
+
+void LiveChain::update()
+{
+    chain_.collectRetiredIrs();
+    if (const unsigned rate = sessionRate_.load(); rate != attemptedRate_)
+        prepare(rate);
+}
+
+void LiveChain::restart() { prepare(sessionRate_.load()); }
+
+void LiveChain::prepare(unsigned rate)
+{
+    attemptedRate_ = rate;
+    preparedRate_.store(0);
+    while (inProcess_.load())
+        std::this_thread::sleep_for(std::chrono::microseconds(100));
+
+    try {
+        chain_.prepare(rate);
+    } catch (const std::invalid_argument&) {
+        rateError_ = "The sample rate of " + std::to_string(rate) + " Hz is not supported.";
+        return;  // stays silent
+    }
+    rateError_.clear();
+
+    // The chain keeps its IR if the rate is the same, but not otherwise.
+    const bool rateChanged = rate != chainRate_;
+    chainRate_ = rate;
+    if (rateChanged && !irPath_.empty()) {
+        const auto path = irPath_;
+        clearIr();
+        loadIr(path);
+    }
+    preparedRate_.store(rate);
+}
+
+void LiveChain::loadIr(const std::filesystem::path& path)
+{
+    try {
+        chain_.publishIr(ampie::loadIr(path, chainRate_));
+        irPath_ = path;
+        irError_.clear();
+    } catch (const IrError& e) {
+        irError_ = e.what();
+    }
+}
+
+void LiveChain::clearIr()
+{
+    chain_.publishIr(nullptr);
+    irPath_.clear();
+    irError_.clear();
+}
+
+}  // namespace ampie

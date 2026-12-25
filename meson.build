@@ -19,8 +19,10 @@ root_inc = include_directories('.')
 
 sndfile_dep = dependency('sndfile')
 json_dep = dependency('nlohmann_json')
+jack_dep = dependency('jack')
 threads_dep = dependency('threads')
 
 subdir('dsp')
+subdir('audio')
 subdir('tools')
 subdir('tests')

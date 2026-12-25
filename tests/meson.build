@@ -26,11 +26,36 @@ if cpp.has_function('__libc_malloc') and get_option('b_sanitize') in [[], 'none'
     'main.cpp', 'test_allocations.cpp',
     # Keeps the compiler from assuming what new/delete/malloc do.
     cpp_args: ['-fno-builtin'],
-    dependencies: test_deps))
+    dependencies: [ampie_audio_dep, test_deps]))
 endif
 
 test('render_tool',
   executable('test-render', 'test_render.cpp', dependencies: test_deps),
   args: [ampie_render, meson.project_source_root() / 'presets'])
+
+ampie_audio_tests = executable('ampie-audio-tests',
+  'main.cpp', 'test_live_chain.cpp', 'test_port_names.cpp',
+  dependencies: [ampie_audio_dep, test_deps])
+
+foreach name : [
+  'live_starts_muted', 'live_missing_buffers', 'live_rate_change', 'live_unsupported_rate',
+  'live_ir_errors', 'live_restart_is_silent', 'live_threads', 'port_names',
+]
+  test(name, ampie_audio_tests, args: name, timeout: 120)
+endforeach
+
+# Runs the engine against a private PipeWire server with simulated devices. It
+# never touches the user's own session, and is skipped if PipeWire is missing.
+pipewire = find_program('pipewire', required: false)
+pw_metadata = find_program('pw-metadata', required: false)
+pw_jack = find_program('pw-jack', required: false)
+if pipewire.found() and pw_metadata.found() and pw_jack.found()
+  test('audio_engine', pw_jack,
+    args: [
+      executable('test-audio-engine', 'test_audio_engine.cpp', dependencies: [ampie_audio_dep, test_deps]),
+      pipewire, pw_metadata, files('pipewire-test.conf'), ampie_live,
+    ],
+    timeout: 120)
+endif
 
 benchmark('realtime_load', executable('ampie-benchmark', 'benchmark.cpp', dependencies: test_deps), verbose: true)
