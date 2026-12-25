@@ -1,13 +1,49 @@
 # ampie
 
-A guitar amplifier for Linux. It takes the guitar from a USB audio interface,
-processes it in real time, and plays it through the same interface or another
-sound card.
+ampie is a guitar amplifier for Linux. Plug a guitar into a USB audio interface, and
+ampie turns the signal into the sound of an amplifier and speaker cabinet in real
+time, played through the same interface or another sound card. It is a standalone
+program written in C++20 with a GTK 4 interface, for PipeWire or a JACK server.
 
-The signal passes through an input gain, noise gate, three-stage preamp, tone
-controls, power amp, cabinet, master volume and a safety limiter. There are three
-voicings (Clean, Crunch and Lead), and the cabinet can use your own impulse
-responses (IRs).
+## Features
+
+- **Three voicings:** Clean, Crunch and Lead, which differ in gain structure and
+  filtering, not just in the amount of gain
+- **A complete signal chain:** input gain, noise gate, three-stage preamp, tone
+  controls, power amp with presence, cabinet, master volume and a safety limiter.
+  The distortion stages run at four times the sample rate to reduce aliasing
+- **Cabinets:** a simple built-in one, or your own impulse responses (IRs) from WAV
+  files, without added latency
+- **Presets:** save, load and delete your own, next to three built-in ones. The last
+  sound and devices are restored at the next start
+- **Audio devices:** separate choice of input and output, buffer sizes from 64 to 512
+  samples, and reconnecting after a device or the server went away
+- **Feedback on what is going on:** level meters, reported latency, DSP load and
+  dropouts, and messages that explain problems
+- **Keyboard control** of every knob, with labels for screen readers
+- **Safe by default:** it always starts muted
+
+## Status
+
+This is an early version, 0.1.0. The automated tests cover the signal processing, the
+audio engine and the window, using simulated audio devices. Tone, latency and
+long-term stability have not been systematically tested with real guitars and
+interfaces yet, and it has only been run with PipeWire, not with a plain JACK server.
+Reports are welcome.
+
+### Possible future features
+
+These are ideas, not promises. None of them has been started:
+
+- Effects pedals, such as overdrive, delay and reverb
+- A tuner
+- Recording
+- Neural amp models
+- Plugin versions, for use in a digital audio workstation
+
+The signal chain is built from separate modules, so that such things can be added.
+
+## Programs
 
 There are three programs:
 
@@ -208,10 +244,26 @@ has started with the defaults and kept the old file as `session-damaged.json`.
 - `data/`: the desktop file and icon
 - `tests/`: the tests and the benchmark
 
+## Disclaimer of warranty
+
+ampie is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
+without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. You use it at your own risk. To the extent that the law allows, the
+copyright holders and contributors are not liable for any damages arising from its
+use, including loss of data and damage to equipment or hearing. Sections 15 to 17 of
+the [GNU General Public License](LICENSE) contain the full terms, which apply in
+place of this summary.
+
+**Protect your hearing and your speakers.** Amplifiers can produce loud and sudden
+sounds, and feedback can build up quickly. Start with the volume of your speakers or
+headphones turned down, and raise it slowly. The mute at the start and the safety
+limiter reduce the risk, but cannot rule it out: the limiter does not know how loud
+your equipment is.
+
 ## Licence
 
 Copyright 2026 James Rudge
 
 ampie is free software: you can redistribute it and modify it under the terms of
 the GNU General Public License, either version 3 or, at your option, any later
-version. It comes without any warranty. See [LICENSE](LICENSE) for the details.
+version. See [LICENSE](LICENSE) for the details.
