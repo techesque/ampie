@@ -1,0 +1,55 @@
+#include "dsp/params.hpp"
+
+#include "dsp/common.hpp"
+
+#include <algorithm>
+
+namespace ampie {
+
+namespace {
+constexpr std::array<std::string_view, kVoicingCount> kVoicingKeys{"clean", "crunch", "lead"};
+}
+
+std::string_view voicingKey(Voicing voicing) { return kVoicingKeys[static_cast<std::size_t>(voicing)]; }
+
+std::optional<Voicing> voicingFromKey(std::string_view key)
+{
+    for (std::size_t i = 0; i < kVoicingKeys.size(); ++i)
+        if (kVoicingKeys[i] == key)
+            return static_cast<Voicing>(i);
+    return std::nullopt;
+}
+
+AmpSettings::AmpSettings()
+{
+    for (std::size_t i = 0; i < kParamCount; ++i)
+        values[i] = kParams[i].def;
+}
+
+void ParamBank::set(ParamId id, float value) noexcept
+{
+    if (!isFinite(value))
+        return;
+    const auto& info = paramInfo(id);
+    values_[static_cast<std::size_t>(id)].store(std::clamp(value, info.min, info.max), std::memory_order_relaxed);
+}
+
+void ParamBank::apply(const AmpSettings& settings) noexcept
+{
+    for (const auto& info : kParams)
+        set(info.id, settings[info.id]);
+    setVoicing(settings.voicing);
+    setCabEnabled(settings.cabEnabled);
+}
+
+AmpSettings ParamBank::snapshot() const noexcept
+{
+    AmpSettings settings;
+    for (const auto& info : kParams)
+        settings[info.id] = get(info.id);
+    settings.voicing = voicing();
+    settings.cabEnabled = cabEnabled();
+    return settings;
+}
+
+}  // namespace ampie

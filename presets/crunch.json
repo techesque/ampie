@@ -1,0 +1,17 @@
+{
+  "format": "ampie-preset",
+  "version": 1,
+  "name": "Crunch",
+  "voicing": "crunch",
+  "params": {
+    "input": 0,
+    "gate": -65,
+    "gain": 5.5,
+    "bass": 5,
+    "mid": 6,
+    "treble": 5.5,
+    "presence": 3,
+    "master": -6
+  },
+  "cab": { "enabled": true, "ir": "" }
+}

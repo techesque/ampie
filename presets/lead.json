@@ -1,0 +1,17 @@
+{
+  "format": "ampie-preset",
+  "version": 1,
+  "name": "Lead",
+  "voicing": "lead",
+  "params": {
+    "input": 0,
+    "gate": -60,
+    "gain": 6.5,
+    "bass": 5.5,
+    "mid": 6,
+    "treble": 5,
+    "presence": 3.5,
+    "master": -6
+  },
+  "cab": { "enabled": true, "ir": "" }
+}

@@ -1,0 +1,17 @@
+{
+  "format": "ampie-preset",
+  "version": 1,
+  "name": "Clean",
+  "voicing": "clean",
+  "params": {
+    "input": 0,
+    "gate": -75,
+    "gain": 4,
+    "bass": 5,
+    "mid": 5,
+    "treble": 6,
+    "presence": 4,
+    "master": -3
+  },
+  "cab": { "enabled": true, "ir": "" }
+}

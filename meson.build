@@ -1,0 +1,26 @@
+project('ampie', 'cpp',
+  version: '0.1.0',
+  meson_version: '>= 1.0.0',
+  default_options: [
+    'cpp_std=c++20',
+    'warning_level=3',
+    # Real-time DSP is unusable at -O0, so default to an optimised build.
+    'buildtype=release',
+  ])
+
+cpp = meson.get_compiler('cpp')
+
+# Deliberately not -ffast-math: NaN/Inf detection has to keep working.
+add_project_arguments(
+  cpp.get_supported_arguments('-fno-math-errno', '-fno-trapping-math', '-Wshadow'),
+  language: 'cpp')
+
+root_inc = include_directories('.')
+
+sndfile_dep = dependency('sndfile')
+json_dep = dependency('nlohmann_json')
+threads_dep = dependency('threads')
+
+subdir('dsp')
+subdir('tools')
+subdir('tests')
