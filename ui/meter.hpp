@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A vertical peak meter with a warning light above and its name below.
 #pragma once
 

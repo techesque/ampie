@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The presets on offer: the user's own, one file each in a folder, and the
 // starter presets, which are part of the program and cannot be deleted.
 #pragma once

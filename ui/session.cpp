@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "ui/session.hpp"
 
 #include "dsp/text_file.hpp"

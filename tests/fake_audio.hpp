@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A private PipeWire server with simulated devices, for tests that need audio but
 // no hardware. The test must be started through pw-jack.
 #pragma once

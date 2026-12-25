@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Polyphase IIR half-band filters (elliptic, built from two all-pass chains)
 // and a 2x resampler pair. Chosen over linear-phase FIR because the delay is a
 // few samples rather than tens, which matters when playing live.

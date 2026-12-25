@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 James Rudge
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Named after the application ID, so that desktops match the window to it.
 #
 # With PipeWire, pw-jack makes the program use PipeWire's version of the JACK

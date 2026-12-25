@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Processing time as a percentage of real time: 48 kHz, 64-sample blocks.
 // Exits with an error if a configuration exceeds the target on average.
 #include "dsp/amp_chain.hpp"

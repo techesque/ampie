@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Proves that processing never touches the heap. The C allocator itself is
 // replaced, so this catches malloc and free as well as new and delete, from any
 // library. Own executable, because the replacement affects the whole program.

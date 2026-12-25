@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Three cascaded asymmetric clipping stages, run at 4x the session rate.
 #pragma once
 

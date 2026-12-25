@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 James Rudge
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 ampie_ui = static_library('ampie-ui',
   'choice_box.cpp',
   'display_text.cpp',

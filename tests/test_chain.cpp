@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Whole-chain behaviour: silence, safety, block sizes, fades and level matching.
 #include "dsp/amp_chain.hpp"
 #include "tests/check.hpp"

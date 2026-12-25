@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a knob does with its input, apart from any widget, so that it can be
 // tested without a display.
 #pragma once

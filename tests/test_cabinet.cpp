@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Impulse responses: convolution accuracy, preparation, files and hand-over.
 #include "dsp/amp_chain.hpp"
 #include "dsp/cab_ir.hpp"

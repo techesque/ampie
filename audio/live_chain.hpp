@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The amplifier as used live: owns the AmpChain and coordinates the audio thread
 // with the worker thread that prepares it and loads impulse responses. No JACK
 // calls, so it can be tested without a server.

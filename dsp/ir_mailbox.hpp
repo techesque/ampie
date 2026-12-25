@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Lock-free hand-over of impulse responses between a worker and the audio
 // thread. Ownership moves in with publish() and back out through retire(), so
 // memory is only ever freed on the worker's side.

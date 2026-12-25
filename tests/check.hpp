@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal test support: named test cases, soft checks, and signal helpers.
 #pragma once
 

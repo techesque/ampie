@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The application's window. It controls the engine directly and polls it for
 // levels and status, so no audio code ever calls into GTK.
 #pragma once

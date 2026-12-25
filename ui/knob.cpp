@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "ui/knob.hpp"
 
 #include "ui/display_text.hpp"

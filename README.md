@@ -187,3 +187,11 @@ has started with the defaults and kept the old file as `session-damaged.json`.
 - `presets/`: the built-in presets
 - `data/`: the desktop file and icon
 - `tests/`: the tests and the benchmark
+
+## Licence
+
+Copyright 2026 James Rudge
+
+ampie is free software: you can redistribute it and modify it under the terms of
+the GNU General Public License, either version 3 or, at your option, any later
+version. It comes without any warranty. See [LICENSE](LICENSE) for the details.

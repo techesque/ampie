@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Individual processors: resampling filters, aliasing, tone, gate, limiter.
 #include "dsp/common.hpp"
 #include "dsp/halfband.hpp"

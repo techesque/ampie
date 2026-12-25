@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Trapezoidal-integrated (TPT) one-pole and state-variable filters. Unlike
 // direct-form biquads these stay well behaved while coefficients are moving.
 // State is double precision: it costs nothing in scalar code and avoids noise

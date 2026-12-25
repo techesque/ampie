@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The complete amplifier: input gain, gate, preamp, tone, power amp, cabinet,
 // master and limiter. Mono in, mono out.
 #pragma once

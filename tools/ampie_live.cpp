@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // ampie-live: the amplifier in real time, controlled from a terminal.
 #include "audio/audio_engine.hpp"
 #include "dsp/preset.hpp"

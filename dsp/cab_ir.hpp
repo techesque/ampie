@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Cabinet impulse responses: loading and preparation. Everything here allocates
 // and may throw, so it belongs on a worker thread, never the audio thread.
 #pragma once

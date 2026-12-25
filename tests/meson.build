@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 James Rudge
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 test_support = static_library('test-support', 'check.cpp', include_directories: root_inc)
 test_deps = [ampie_dsp_dep, declare_dependency(link_with: test_support), threads_dep]
 

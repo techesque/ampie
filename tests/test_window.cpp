@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Runs the real window with the real engine, on a display server of its own
 // (broadway, which draws nowhere) and against a private PipeWire server with
 // simulated devices. Must be started through pw-jack.

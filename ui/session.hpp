@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The state of the program from one start to the next: the sound, whether or not
 // it was saved as a preset, the devices, the buffer size and bypass. Mute is left
 // out on purpose, because the program always starts muted.

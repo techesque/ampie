@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Control values: metadata, a plain snapshot, and the atomic bank through which
 // the interface thread talks to the audio thread.
 #pragma once

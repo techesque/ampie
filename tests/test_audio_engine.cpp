@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Runs AudioEngine against a private PipeWire server with simulated devices.
 // Must be started through pw-jack, so that libjack is PipeWire's.
 // Arguments: pipewire, pw-metadata, the server's config file, ampie-live.

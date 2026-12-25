@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // How a peak meter moves: up at once, down slowly, with a line that marks the
 // recent maximum and a warning light that stays on long enough to be noticed.
 #pragma once

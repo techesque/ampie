@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 James Rudge
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 ampie_dsp = static_library('ampie-dsp',
   'amp_chain.cpp',
   'cab_ir.cpp',

@@ -1,3 +1,6 @@
+/* SPDX-FileCopyrightText: 2026 James Rudge */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
 /* ampie: a dark amplifier look. The knobs and meters are drawn in code, but take
    their accent and scale colours from the `color` set here. */
 

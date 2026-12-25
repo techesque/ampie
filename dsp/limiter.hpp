@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Zero-latency safety limiter. The gain drops instantly and recovers slowly, so
 // no sample can exceed the ceiling. This is a safeguard, not a loudness tool.
 #pragma once

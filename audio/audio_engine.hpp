@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The JACK side of the application: the client, its connections to physical
 // devices, and the worker thread that looks after both.
 #pragma once

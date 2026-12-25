@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // ampie: the guitar amplifier with its graphical interface.
 #include "audio/audio_engine.hpp"
 #include "ui/main_window.hpp"

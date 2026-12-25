@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 James Rudge
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Cabinet section: off, filter-based fallback, or convolution with a loaded IR,
 // with crossfades between them.
 #pragma once

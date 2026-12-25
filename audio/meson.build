@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 James Rudge
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 ampie_audio = static_library('ampie-audio',
   'audio_engine.cpp',
   'live_chain.cpp',
