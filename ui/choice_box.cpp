@@ -51,15 +51,25 @@ void ChoiceBox::show(const Choices& choices)
     updating_ = true;
     // GTK shows the first item if none is selected, and then does not let the
     // user choose it. So "nothing" is an item too, at the end.
-    if (choices.labels != choices_.labels || choices.selected.has_value() != choices_.selected.has_value()) {
+    if (choices.labels != choices_.labels || choices.selected.has_value() != choices_.selected.has_value() ||
+        choices.unselected != choices_.unselected) {
         std::vector<Glib::ustring> items(choices.labels.begin(), choices.labels.end());
-        if (!choices.selected)
+        if (!choices.selected && !choices.unselected.empty())
+            items.push_back(choices.unselected);
+        else if (!choices.selected)
             items.push_back(items.empty() ? emptyText_ : noneText_);
         set_model(Gtk::StringList::create(items));
         set_sensitive(!choices.labels.empty());
     }
     choices_ = choices;
-    set_selected(static_cast<guint>(choices.selected.value_or(choices.labels.size())));
+    updating_ = false;
+    showAgain();
+}
+
+void ChoiceBox::showAgain()
+{
+    updating_ = true;
+    set_selected(static_cast<guint>(choices_.selected.value_or(choices_.labels.size())));
     updating_ = false;
 }
 

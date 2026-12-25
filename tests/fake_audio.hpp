@@ -23,14 +23,16 @@ namespace test {
 inline std::string pipewirePath;
 inline std::string pipewireConfig;
 
-/// Everything started after this, libjack included, sees only the test server.
-/// Call it before any other thread exists.
+/// Everything started after this, libjack included, sees only the test server,
+/// and finds none of the user's settings and presets. Call it before any other
+/// thread exists.
 inline void usePrivateServer(const std::filesystem::path& runtimeDir)
 {
     std::filesystem::create_directory(runtimeDir);
     std::filesystem::permissions(runtimeDir, std::filesystem::perms::owner_all);
     for (const char* name : {"XDG_RUNTIME_DIR", "PIPEWIRE_RUNTIME_DIR"})
         setenv(name, runtimeDir.c_str(), 1);
+    setenv("XDG_CONFIG_HOME", (runtimeDir / "config").c_str(), 1);
     for (const char* name : {"PIPEWIRE_REMOTE", "PIPEWIRE_QUANTUM", "PIPEWIRE_LATENCY", "PIPEWIRE_PROPS"})
         unsetenv(name);
 }

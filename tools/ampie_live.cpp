@@ -331,8 +331,7 @@ int run(const Options& options)
     fs::path irPath;
     if (options.preset) {
         preset = ampie::loadPreset(*options.preset);
-        if (!preset.irPath.empty())
-            irPath = options.preset->parent_path() / preset.irPath;  // absolute paths win
+        irPath = ampie::irFile(preset, *options.preset);
     }
     if (options.ir) {
         irPath = *options.ir;

@@ -226,6 +226,11 @@ void AudioEngine::loadIr(std::filesystem::path path)
     post([this, path = std::move(path)] { live_.loadIr(path); });
 }
 
+void AudioEngine::restoreIr(std::filesystem::path path)
+{
+    post([this, path = std::move(path)] { live_.restoreIr(path); });
+}
+
 void AudioEngine::clearIr()
 {
     post([this] { live_.clearIr(); });
@@ -234,7 +239,9 @@ void AudioEngine::clearIr()
 EngineStatus AudioEngine::status() const
 {
     const std::lock_guard lock(mutex_);
-    return status_;
+    EngineStatus status = status_;
+    status.settled = tasks_.empty() && !busy_;
+    return status;
 }
 
 void AudioEngine::waitUntilIdle()
@@ -258,6 +265,7 @@ void AudioEngine::run()
             if (!tasks_.empty()) {
                 task = std::move(tasks_.front());
                 tasks_.pop_front();
+                busy_ = true;
             }
         }
         if (task)
@@ -393,11 +401,13 @@ void AudioEngine::updateStatus()
         current_.routeError.clear();
     }
     current_.irPath = live_.irPath();
+    current_.missingIr = live_.missingIr();
     current_.irError = live_.irError();
     current_.irFailures = live_.irFailures();
 
     const std::lock_guard lock(mutex_);
     status_ = current_;
+    busy_ = false;
 }
 
 std::string AudioEngine::describeRouteProblem() const

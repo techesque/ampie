@@ -1,13 +1,11 @@
 #include "dsp/preset.hpp"
 
+#include "dsp/text_file.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
-#include <cstdint>
-#include <fstream>
 #include <initializer_list>
-#include <iterator>
-#include <system_error>
 
 namespace ampie {
 
@@ -17,7 +15,6 @@ using nlohmann::json;
 
 constexpr std::string_view kFormat = "ampie-preset";
 constexpr int kVersion = 1;
-constexpr std::uintmax_t kMaxFileSize = 1 << 20;
 
 [[noreturn]] void fail(const std::string& message) { throw PresetError("invalid preset: " + message); }
 
@@ -128,36 +125,29 @@ Preset presetFromJson(std::string_view text)
 void savePreset(const Preset& preset, const std::filesystem::path& path)
 {
     const std::string text = presetToJson(preset);
-    std::filesystem::path temporary = path;
-    temporary += ".tmp";
-
-    std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-    out << text;
-    out.close();
-
-    std::error_code error;
-    if (out)
-        std::filesystem::rename(temporary, path, error);
-    if (!out || error) {
-        std::error_code ignored;
-        std::filesystem::remove(temporary, ignored);
-        throw PresetError("cannot write \"" + path.string() + "\"");
+    try {
+        writeTextFile(path, text);
+    } catch (const std::runtime_error& e) {
+        throw PresetError(e.what());
     }
 }
 
 Preset loadPreset(const std::filesystem::path& path)
 {
-    std::error_code error;
-    if (!std::filesystem::is_regular_file(path, error))
-        throw PresetError("cannot read \"" + path.string() + "\"");
-    if (const auto size = std::filesystem::file_size(path, error); error || size > kMaxFileSize)
-        throw PresetError("\"" + path.string() + "\" is too large to be a preset");
-
-    std::ifstream in(path, std::ios::binary);
-    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (!in)
-        throw PresetError("cannot read \"" + path.string() + "\"");
+    std::string text;
+    try {
+        text = readTextFile(path);
+    } catch (const std::runtime_error& e) {
+        throw PresetError(e.what());
+    }
     return presetFromJson(text);
+}
+
+std::filesystem::path irFile(const Preset& preset, const std::filesystem::path& presetFile)
+{
+    if (preset.irPath.empty())
+        return {};
+    return presetFile.parent_path() / preset.irPath;  // an absolute path stays as it is
 }
 
 }  // namespace ampie

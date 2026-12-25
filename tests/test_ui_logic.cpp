@@ -127,6 +127,24 @@ TEST_CASE(display_texts)
     CHECK(cabinetText(status) == "Built-in cabinet");
     status.irPath = "/home/someone/IRs/my cab.wav";
     CHECK(cabinetText(status) == "my cab.wav");
+    CHECK(status.chosenIr() == status.irPath && irProblem(status).empty());
+    status.irError = "cannot read it";
+    CHECK(irProblem(status) == "The impulse response was not loaded: cannot read it.");
+    status.irPath.clear();
+    status.missingIr = "/media/stick/other cab.wav";
+    status.irError = "Unknown format.";
+    CHECK(cabinetText(status) == "other cab.wav (not loaded)" && status.chosenIr() == status.missingIr);
+    CHECK(irProblem(status) ==
+          "The impulse response was not loaded: Unknown format. The built-in cabinet is used instead.");
+}
+
+TEST_CASE(preset_choices)
+{
+    const std::vector<std::string> names{"Clean", "Lead"};
+    CHECK(presetChoices(names, "", false) == (Choices{names, {}}));
+    CHECK(presetChoices(names, "Lead", false) == (Choices{names, 1}));
+    CHECK(presetChoices(names, "Lead", true) == (Choices{names, {}, "Lead (changed)"}));
+    CHECK(presetChoices(names, "Deleted", true) == (Choices{names, {}}));
 }
 
 TEST_CASE(device_choices)

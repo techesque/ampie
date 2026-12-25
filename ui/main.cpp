@@ -5,6 +5,7 @@
 
 #include <gtkmm.h>
 
+#include <filesystem>
 #include <memory>
 
 int main(int argc, char** argv)
@@ -19,10 +20,12 @@ int main(int argc, char** argv)
     app->signal_activate().connect([&] {
         if (!window) {
             ampie::loadTheme();
+            Gtk::Window::set_default_icon_name("org.ampie.Ampie");
             app->set_accel_for_action("win.toggle-mute", "<Control>m");
             engine = std::make_unique<ampie::AudioEngine>();
+            const std::filesystem::path configFolder = Glib::get_user_config_dir();
+            window = std::make_unique<ampie::MainWindow>(*engine, configFolder / "ampie");
             engine->start();
-            window = std::make_unique<ampie::MainWindow>(*engine);
             app->add_window(*window);
         }
         window->present();

@@ -1,0 +1,189 @@
+# ampie
+
+A guitar amplifier for Linux. It takes the guitar from a USB audio interface,
+processes it in real time, and plays it through the same interface or another
+sound card.
+
+The signal passes through an input gain, noise gate, three-stage preamp, tone
+controls, power amp, cabinet, master volume and a safety limiter. There are three
+voicings (Clean, Crunch and Lead), and the cabinet can use your own impulse
+responses (IRs).
+
+There are three programs:
+
+- `ampie`: the amplifier with its window
+- `ampie-live`: the same amplifier, controlled from a terminal
+- `ampie-render`: runs a WAV file through the amplifier, without any audio server
+
+## Dependencies
+
+A C++20 compiler, Meson, gtkmm 4.14 or later, a JACK library, libsndfile and
+nlohmann/json. The package names below were checked by building on Ubuntu 26.04
+only.
+
+**Debian and Ubuntu** (Ubuntu 24.04 and Debian 12 are too old for gtkmm 4.14):
+
+```sh
+sudo apt install g++ meson pkg-config libgtkmm-4.0-dev libjack-jackd2-dev \
+    libsndfile1-dev nlohmann-json3-dev pipewire-jack
+```
+
+**Fedora:**
+
+```sh
+sudo dnf install gcc-c++ meson gtkmm4.0-devel libsndfile-devel json-devel \
+    pipewire-jack-audio-connection-kit-devel
+```
+
+**Arch:**
+
+```sh
+sudo pacman -S base-devel meson gtkmm-4.0 libsndfile nlohmann-json pipewire-jack
+```
+
+If you use a real JACK server instead of PipeWire, install its development package
+in place of PipeWire's JACK package.
+
+## Building
+
+```sh
+meson setup build
+meson compile -C build
+meson test -C build                # needs no audio hardware
+meson test -C build --benchmark    # processing time, as a share of real time
+sudo meson install -C build        # optional; adds ampie to the applications menu
+```
+
+The default build is optimised. An unoptimised one is too slow to play through.
+
+The window test needs `gtk4-broadwayd` (in `libgtk-4-bin` on Debian and Ubuntu),
+and the audio tests need `pipewire`. Without these they are left out. They use
+private servers and temporary folders, and do not touch your audio session or your
+presets.
+
+## Running
+
+With PipeWire, start it through `pw-jack`, which selects PipeWire's version of the
+JACK library:
+
+```sh
+pw-jack build/ui/ampie     # without installing
+pw-jack ampie              # installed
+```
+
+`pw-jack` is not needed if PipeWire's library is the only one on the system, or if
+you use a real JACK server, which has to be running already. The entry in the
+applications menu uses `pw-jack` if it was installed when ampie was built.
+
+**ampie always starts muted**, and mutes itself when it reconnects. Turn your
+speakers down before you unmute, because a microphone or a guitar near them can
+feed back.
+
+1. Choose the input your guitar is plugged into, and an output.
+2. Set the gain on the interface itself so that the IN meter moves well but CLIP
+   does not light up.
+3. Click Unmute, or press Ctrl+M.
+
+Drag a knob up or down, or scroll over it. Hold Shift for fine steps, and
+double-click to reset. With the keyboard, use Tab to reach a knob, then the arrow
+keys, Page Up and Page Down, Home and End, and Delete to reset.
+
+### Presets
+
+"Save…" stores the controls and the cabinet under a name, and the list next to it
+loads presets. Once you change something, the preset is shown as "(changed)", and
+choosing it again brings it back as it was saved.
+
+Clean, Crunch and Lead are built in and cannot be deleted. If you save your own
+preset under one of these names it takes their place, until you delete it.
+
+Your presets are JSON files in `~/.config/ampie/presets/` (or under
+`$XDG_CONFIG_HOME`). You can copy others into this folder while ampie is running;
+they are listed when you return to the window. A relative IR path in a preset
+starts at the folder the preset is in, so a preset and its IR can be shared
+together.
+
+The current sound, devices, buffer size and bypass are kept in
+`~/.config/ampie/session.json` and restored at the next start.
+
+### Cabinet
+
+"Load IR…" loads a WAV file. No IRs are included; without one, a simple built-in
+cabinet is used. ampie uses only the first channel of a file, and only its first
+43 ms, resamples it if necessary and evens out its level. Switch the cabinet off if
+you play through a real guitar speaker.
+
+### From a terminal
+
+```sh
+pw-jack build/tools/ampie-live --list
+pw-jack build/tools/ampie-live --input 1 --output 1 --buffer 128 --preset presets/lead.json
+build/tools/ampie-render guitar.wav out.wav --preset presets/crunch.json --ir cab.wav
+```
+
+In `ampie-live`, type `help` for the commands. `--help` shows the options of either
+program.
+
+## Latency
+
+- Choose the smallest buffer that does not crackle. At 48 kHz, 64 samples last
+  1.3 ms, 128 last 2.7 ms, 256 last 5.3 ms and 512 last 10.7 ms. The sound is
+  delayed by at least one buffer on the way in and one on the way out.
+- The buffer size is a request. The status bar shows the size actually in use,
+  which can be larger if the server or another program insists on it.
+- The latency shown is the one that the server reports. What you hear can be later,
+  because not all devices report their own delay. To know the real figure, measure
+  it with a loopback cable.
+- Use the same interface for input and output if you can. Two devices run on
+  separate clocks, and matching them adds some delay.
+- Bluetooth headphones are too slow to play through.
+- If "Xruns" keeps rising, choose a larger buffer, close other heavy programs, use
+  the "performance" power profile, and connect the interface directly instead of
+  through a hub.
+
+## Troubleshooting
+
+**"No audio server was found"**: start ampie through `pw-jack`, and check that
+PipeWire is running with `systemctl --user status pipewire`. With a real JACK
+server, start the server first. Then click Reconnect.
+
+**No sound**: check that ampie is unmuted, that Master is not at "Off", and that the
+IN meter moves when you play. If it does not, choose another input. If only quiet
+notes are missing, turn Gate down.
+
+**A device is "(not available)"**: it is unplugged, or has another name than last
+time. Plug it in and click Reconnect, or choose another one. A device that was
+unplugged while in use is not reconnected until you ask for it.
+
+**An interface does not appear, or not all of its inputs**: some need the "Pro
+Audio" profile, which you can choose in the configuration tab of `pavucontrol`.
+
+**The buffer size does not change**: another program may be holding it, or PipeWire
+may be configured with a fixed or minimum size. `pw-top` shows the size (QUANT) that
+each device is using.
+
+**Different input and output devices**: PipeWire corrects for the difference between
+their clocks. A plain JACK server does not: it runs on one device, and the other
+one needs a bridge, such as `zita-a2j` or `zita-j2a`, or `alsa_in` or `alsa_out`.
+
+**LIMIT stays on**: turn down Master. The limiter keeps every sample at or below
+-1 dBFS. This is a sample peak, not a true peak: between samples, the analogue
+signal can be slightly higher.
+
+**"The impulse response was not loaded"**: the message gives the reason. The file
+has to be a WAV file that is not silent. If a saved one is missing, for example
+because it is on a USB stick, the built-in cabinet is used, but its path is kept
+until you choose something else.
+
+**"The last settings could not be restored"**: the session file was damaged. ampie
+has started with the defaults and kept the old file as `session-damaged.json`.
+
+## Source code
+
+- `dsp/`: the signal chain, presets and IR loading, without GTK or JACK
+- `audio/`: the JACK client and its devices
+- `ui/`: the window, the list of presets and the session
+- `tools/`: `ampie-live` and `ampie-render`
+- `presets/`: the built-in presets
+- `data/`: the desktop file and icon
+- `tests/`: the tests and the benchmark

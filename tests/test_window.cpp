@@ -1,7 +1,7 @@
 // Runs the real window with the real engine, on a display server of its own
 // (broadway, which draws nowhere) and against a private PipeWire server with
 // simulated devices. Must be started through pw-jack.
-// Arguments: gtk4-broadwayd, pipewire, the PipeWire server's config file.
+// Arguments: gtk4-broadwayd, pipewire, the PipeWire server's config file, ampie.
 #include "audio/audio_engine.hpp"
 #include "tests/check.hpp"
 #include "tests/fake_audio.hpp"
@@ -12,6 +12,7 @@
 #include <gtkmm.h>
 #include <sndfile.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -28,6 +29,7 @@ using namespace test;
 namespace {
 
 std::string broadwayPath;
+std::string ampiePath;
 
 /// Keeps the interface running until the condition holds.
 bool uiEventually(const std::function<bool()>& condition)
@@ -217,7 +219,7 @@ void testWindow(const std::filesystem::path& runtimeDir, const std::filesystem::
     auto& params = engine.params();
     engine.start();
     engine.waitUntilIdle();
-    MainWindow window(engine);
+    MainWindow window(engine, dir / "config");
     window.present();
     auto& audioMessage = find<MessageBar>(window, "audio-message");
     auto& irMessage = find<MessageBar>(window, "ir-message");
@@ -325,18 +327,247 @@ void testWindow(const std::filesystem::path& runtimeDir, const std::filesystem::
     checkMinimumSize(window, "with two messages");
 }
 
+std::string text(Gtk::Widget& window, const char* name) { return find<Gtk::Label>(window, name).get_text(); }
+
+/// What the list of presets shows as the current one.
+std::string shownPreset(Gtk::Widget& window)
+{
+    const auto item = find<ChoiceBox>(window, "preset").get_selected_item();
+    const auto string = std::dynamic_pointer_cast<Gtk::StringObject>(item);
+    return string ? std::string(string->get_string()) : "";
+}
+
+void choosePreset(Gtk::Widget& window, const std::string& name)
+{
+    auto& box = find<ChoiceBox>(window, "preset");
+    const auto& labels = box.choices().labels;
+    const auto found = std::find(labels.begin(), labels.end(), name);
+    if (found == labels.end())
+        throw std::runtime_error("the preset \"" + name + "\" is not in the list");
+    box.set_selected(static_cast<guint>(found - labels.begin()));
+}
+
+void savePresetAs(Gtk::Widget& window, const char* name, const char* buttonLabel)
+{
+    find<Gtk::MenuButton>(window, "save-preset").popup();
+    find<Gtk::Entry>(window, "preset-name").set_text(name);
+    auto& confirm = find<Gtk::Button>(window, "save-preset-confirm");
+    CHECK_MSG(confirm.get_label() == buttonLabel && confirm.get_sensitive(), std::string(confirm.get_label()));
+    click(confirm);
+}
+
+void testPresets(const std::filesystem::path& dir)
+{
+    const auto config = dir / "preset config";
+    const auto presetFolder = config / "presets";
+    AudioEngine engine;
+    auto& params = engine.params();
+    auto window = std::make_unique<MainWindow>(engine, config);
+    window->present();
+    auto& irMessage = find<MessageBar>(*window, "ir-message");
+    auto& remove = find<Gtk::MenuButton>(*window, "delete-preset");
+    const auto shows = [&](const std::string& name) {
+        return uiEventually([&] { return shownPreset(*window) == name; });
+    };
+
+    std::printf("starter presets\n");
+    CHECK(shows("Choose a preset"));
+    CHECK(find<ChoiceBox>(*window, "preset").choices().labels.size() == 3 && !remove.get_sensitive());
+    choosePreset(*window, "Lead");
+    CHECK(shows("Lead"));
+    CHECK(params.voicing() == Voicing::lead && params.get(ParamId::gain) == 6.5f);
+    CHECK(find<Knob>(*window, "knob-gain").value() == 6.5f);
+    CHECK(find<Gtk::ToggleButton>(*window, "voicing-lead").get_active());
+    CHECK(!remove.get_sensitive());
+
+    std::printf("changed presets can be chosen again\n");
+    press(find<Knob>(*window, "knob-gain"), GDK_KEY_Up);
+    CHECK(shows("Lead (changed)") && params.get(ParamId::gain) == 7.0f);
+    choosePreset(*window, "Lead");
+    CHECK(shows("Lead") && params.get(ParamId::gain) == 6.5f);
+
+    std::printf("saving, with an impulse response\n");
+    press(find<Knob>(*window, "knob-gain"), GDK_KEY_Down);
+    engine.loadIr(dir / "cab.wav");
+    savePresetAs(*window, " My sound ", "Save");
+    CHECK(shows("My sound") && remove.get_sensitive());
+    CHECK(loadPreset(presetFolder / "My sound.json").irPath == dir / "cab.wav");
+    choosePreset(*window, "Clean");
+    CHECK(shows("Clean") && uiEventually([&] { return text(*window, "cabinet-name") == "Built-in cabinet"; }));
+    choosePreset(*window, "My sound");
+    CHECK(shows("My sound") && uiEventually([&] { return text(*window, "cabinet-name") == "cab.wav"; }));
+    CHECK(params.get(ParamId::gain) == 6.0f);
+    uiRunFor(std::chrono::milliseconds(250));
+    CHECK(shownPreset(*window) == "My sound");  // loading the IR does not count as a change
+
+    find<Gtk::MenuButton>(*window, "save-preset").popup();
+    CHECK(find<Gtk::Entry>(*window, "preset-name").get_text() == "My sound");
+    find<Gtk::Entry>(*window, "preset-name").set_text("  ");
+    CHECK(!find<Gtk::Button>(*window, "save-preset-confirm").get_sensitive());
+    find<Gtk::MenuButton>(*window, "save-preset").popdown();
+    press(find<Knob>(*window, "knob-bass"), GDK_KEY_End);
+    savePresetAs(*window, "My sound", "Replace");
+    CHECK(shows("My sound") && loadPreset(presetFolder / "My sound.json").settings[ParamId::bass] == 10.0f);
+
+    std::printf("deleting\n");
+    savePresetAs(*window, "Crunch", "Replace");
+    CHECK(shows("Crunch") && remove.get_sensitive());
+    remove.popup();
+    click(find<Gtk::Button>(*window, "delete-preset-confirm"));
+    CHECK(shows("Choose a preset") && !std::filesystem::exists(presetFolder / "Crunch.json"));
+    CHECK(params.get(ParamId::bass) == 10.0f);  // the sound stays
+    choosePreset(*window, "Crunch");
+    CHECK(shows("Crunch") && params.get(ParamId::bass) == 5.0f && !remove.get_sensitive());
+
+    std::printf("damaged and unusable presets\n");
+    std::ofstream(presetFolder / "damaged.json") << "{";
+    Preset lost;
+    lost.name = "Lost cabinet";
+    lost.irPath = "irs/lost.wav";
+    ampie::savePreset(lost, presetFolder / "lost.json");
+    choosePreset(*window, "My sound");
+    CHECK(shows("My sound"));
+    // The user comes back from the file manager.
+    CHECK(uiEventually([&] { return window->is_active(); }));
+    g_object_notify(G_OBJECT(window->gobj()), "is-active");
+    CHECK(uiEventually([&] { return find<ChoiceBox>(*window, "preset").choices().labels.size() == 6; }));
+    choosePreset(*window, "damaged");
+    CHECK(uiEventually([&] { return irMessage.get_reveal_child(); }));
+    CHECK(shows("My sound") && params.get(ParamId::bass) == 10.0f);
+    click(irMessage.button());
+    CHECK(!irMessage.get_reveal_child());
+    choosePreset(*window, "Lost cabinet");
+    CHECK(uiEventually([&] { return text(*window, "cabinet-name") == "lost.wav (not loaded)"; }));
+    CHECK(irMessage.get_reveal_child() && shownPreset(*window) == "Lost cabinet");
+    CHECK(engine.status().irPath.empty());  // not the cabinet of the previous preset
+    CHECK(find<Gtk::Button>(*window, "clear-ir").get_sensitive());
+
+    std::printf("a folder that cannot be written\n");
+    std::filesystem::rename(presetFolder, dir / "moved");
+    std::ofstream(presetFolder) << "in the way";
+    savePresetAs(*window, "New", "Save");
+    CHECK(uiEventually([&] { return irMessage.get_reveal_child(); }) && shownPreset(*window) != "New");
+    std::filesystem::remove(presetFolder);
+    std::filesystem::rename(dir / "moved", presetFolder);
+    window.reset();
+}
+
+/// Closes the window and opens it again, as if the program had been restarted.
+void testSession(const std::filesystem::path& runtimeDir, const std::filesystem::path& dir)
+{
+    const auto config = dir / "session config";
+    const auto sessionFile = config / "session.json";
+    std::string problem;
+    const Server server(runtimeDir);
+    const Device guitar("Test Guitar", true);
+    const Device firstSpeakers("First Speakers", false);
+    const Device lastSpeakers("Last Speakers", false);
+    std::filesystem::copy_file(dir / "cab.wav", dir / "stick.wav");
+
+    std::printf("saving the session\n");
+    {
+        AudioEngine engine;
+        MainWindow window(engine, config);
+        engine.start();
+        window.present();
+        auto& output = find<ChoiceBox>(window, "output");
+        CHECK(uiEventually([&] { return output.choices().labels.size() == 2 && engine.status().outputConnected; }));
+        output.set_selected(output.get_selected() == 0 ? 1 : 0);
+        find<ChoiceBox>(window, "buffer").set_selected(0);
+        choosePreset(window, "Clean");
+        CHECK(uiEventually([&] { return shownPreset(window) == "Clean"; }));
+        press(find<Knob>(window, "knob-treble"), GDK_KEY_Home);
+        find<Gtk::ToggleButton>(window, "bypass").set_active(true);
+        click(find<Gtk::Button>(window, "mute"));
+        // Saved while running as well, in case of a crash.
+        CHECK(uiEventually([&] { return loadSession(sessionFile, problem).bypass; }));
+        engine.loadIr(dir / "stick.wav");  // the end comes before this is done
+    }
+    const Session saved = loadSession(sessionFile, problem);
+    CHECK(problem.empty() && saved.sound.name == "Clean" && saved.sound.irPath == dir / "stick.wav");
+    CHECK(saved.sound.settings[ParamId::treble] == 0.0f && saved.bufferSize == 64 && saved.bypass);
+    CHECK(saved.input == "Test Guitar:capture_FL" && !saved.outputLeft.empty());
+
+    std::printf("restoring it, with the impulse response missing\n");
+    std::filesystem::remove(dir / "stick.wav");
+    for (int i = 0; i < 2; ++i) {  // nothing is lost the second time either
+        AudioEngine engine;
+        MainWindow window(engine, config);
+        engine.start();
+        window.present();
+        CHECK(uiEventually([&] {
+            const auto status = engine.status();
+            return status.inputConnected && status.outputConnected && status.bufferSize == 64;
+        }));
+        CHECK(engine.status().outputLeft == saved.outputLeft && engine.status().outputRight == saved.outputRight);
+        CHECK(engine.params().muted() && engine.params().bypass());
+        CHECK(find<Gtk::ToggleButton>(window, "bypass").get_active());
+        CHECK(find<Knob>(window, "knob-treble").value() == 0.0f);
+        CHECK(find<Gtk::ToggleButton>(window, "voicing-clean").get_active());
+        CHECK(uiEventually([&] { return shownPreset(window) == "Clean (changed)"; }));
+        CHECK(uiEventually([&] { return text(window, "cabinet-name") == "stick.wav (not loaded)"; }));
+        CHECK(find<MessageBar>(window, "ir-message").get_reveal_child());
+    }
+    CHECK(loadSession(sessionFile, problem) == saved);
+
+    std::printf("a damaged session\n");
+    std::ofstream(sessionFile) << "{";
+    {
+        AudioEngine engine;
+        MainWindow window(engine, config);
+        engine.start();
+        window.present();
+        CHECK(find<MessageBar>(window, "ir-message").get_reveal_child());
+        CHECK(engine.params().snapshot() == AmpSettings{});
+        CHECK(uiEventually([&] { return engine.status().inputConnected; }));
+        checkMinimumSize(window, "with a damaged session");
+    }
+    CHECK(std::filesystem::exists(config / "session-damaged.json"));
+    CHECK(loadSession(sessionFile, problem).input == saved.input && problem.empty());
+
+    std::printf("the program itself\n");
+    const std::filesystem::path home = std::getenv("XDG_CONFIG_HOME");
+    CHECK(home.string().starts_with(dir.string()));
+    ampie::saveSession(saved, home / "ampie/session.json");
+    const pid_t program = fork();
+    if (program == 0) {
+        // Must not find an ampie that the user is running.
+        setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent", 1);
+        execl(ampiePath.c_str(), "ampie", nullptr);
+        _exit(127);
+    }
+    // It connects to the devices of the session, and so carries on.
+    const auto connected = [&] {
+        const std::unique_ptr<jack_client_t, int (*)(jack_client_t*)> observer(
+            jack_client_open("observer", JackNoStartServer, nullptr), jack_client_close);
+        const char** ports = jack_get_ports(observer.get(), "ampie:output_left", nullptr, 0);
+        const bool found = ports && ports[0] &&
+                           jack_port_connected_to(jack_port_by_name(observer.get(), ports[0]), saved.outputLeft.c_str());
+        jack_free(ports);
+        return found;
+    };
+    CHECK(uiEventually(connected));
+    CHECK(kill(program, 0) == 0);
+    kill(program, SIGTERM);
+    int result = 0;
+    waitpid(program, &result, 0);
+    CHECK_MSG(WIFSIGNALED(result) && WTERMSIG(result) == SIGTERM, std::to_string(result));
+    CHECK(loadSession(home / "ampie/session.json", problem).outputLeft == saved.outputLeft && problem.empty());
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
 {
     setvbuf(stdout, nullptr, _IOLBF, 0);  // keeps the log useful after a crash
-    if (argc != 4) {
-        std::fprintf(stderr, "usage: pw-jack test-window gtk4-broadwayd pipewire server.conf\n");
+    if (argc != 5) {
+        std::fprintf(stderr, "usage: pw-jack test-window gtk4-broadwayd pipewire server.conf ampie\n");
         return 2;
     }
     broadwayPath = argv[1];
     pipewirePath = argv[2];
     pipewireConfig = argv[3];
+    ampiePath = argv[4];
 
     const TempDir dir;
     const std::filesystem::path runtimeDir = dir / "run";
@@ -369,6 +600,8 @@ int main(int argc, char** argv)
 
     static const Register windowTest("window", [&] {
         testWindow(runtimeDir, dir / "");
+        testPresets(dir / "");
+        testSession(runtimeDir, dir / "");
         CHECK_MSG(warnings == 0, std::to_string(warnings) + " warnings from GTK");
     });
     return run("window");

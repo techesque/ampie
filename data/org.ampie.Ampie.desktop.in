@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=ampie
+GenericName=Guitar Amplifier
+Comment=Play a guitar through a simulated amplifier and cabinet
+Exec=@command@
+Icon=org.ampie.Ampie
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=guitar;amp;amplifier;cabinet;distortion;JACK;PipeWire;
+StartupNotify=true

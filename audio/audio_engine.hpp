@@ -45,7 +45,13 @@ struct EngineStatus {
     bool inputConnected = false;
     bool outputConnected = false;
 
-    std::filesystem::path irPath;  // empty means the built-in cabinet
+    std::filesystem::path irPath;     // empty means the built-in cabinet
+    std::filesystem::path missingIr;  // should be in use, but could not be loaded
+
+    bool settled = false;  // no request is waiting or being carried out
+
+    /// The IR to save with the settings, so that a missing one is not forgotten.
+    const std::filesystem::path& chosenIr() const { return missingIr.empty() ? irPath : missingIr; }
 };
 
 /// All methods may be called from any thread. Requests return at once and are
@@ -76,7 +82,11 @@ public:
     void selectOutput(std::string left, std::string right);
     /// A request: the server decides. Remembered across reconnections.
     void requestBufferSize(unsigned frames);
+    /// If the file cannot be used, the cabinet stays as it is.
     void loadIr(std::filesystem::path path);
+    /// For settings that include their cabinet: if the file cannot be used, the
+    /// built-in cabinet takes its place, and the status keeps the path in missingIr.
+    void restoreIr(std::filesystem::path path);
     void clearIr();
 
     EngineStatus status() const;
@@ -114,6 +124,7 @@ private:
     mutable std::mutex mutex_;  // never taken by JACK's threads
     std::condition_variable wake_;
     std::deque<std::function<void()>> tasks_;
+    bool busy_ = false;  // from taking a task until the status shows its outcome
     bool quit_ = false;
     EngineStatus status_;
 

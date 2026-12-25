@@ -71,6 +71,20 @@ Choices bufferChoices(const EngineStatus& status)
     return choices;
 }
 
+Choices presetChoices(const std::vector<std::string>& names, const std::string& current, bool changed)
+{
+    Choices choices;
+    choices.labels = names;
+    const auto found = std::find(names.begin(), names.end(), current);
+    if (current.empty() || found == names.end())
+        return choices;
+    if (changed)
+        choices.unselected = current + " (changed)";
+    else
+        choices.selected = static_cast<std::size_t>(found - names.begin());
+    return choices;
+}
+
 StatusTexts statusTexts(const EngineStatus& status)
 {
     if (!status.running)
@@ -92,8 +106,22 @@ std::string audioProblem(const EngineStatus& status)
     return status.serverError.empty() ? status.routeError : status.serverError;
 }
 
+std::string irProblem(const EngineStatus& status)
+{
+    if (status.irError.empty())
+        return {};
+    std::string text = "The impulse response was not loaded: " + status.irError;
+    if (!text.ends_with('.'))  // some of libsndfile's messages do
+        text += '.';
+    if (!status.missingIr.empty())
+        text += " The built-in cabinet is used instead.";
+    return text;
+}
+
 std::string cabinetText(const EngineStatus& status)
 {
+    if (!status.missingIr.empty())
+        return status.missingIr.filename().string() + " (not loaded)";
     return status.irPath.empty() ? "Built-in cabinet" : status.irPath.filename().string();
 }
 

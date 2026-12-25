@@ -111,6 +111,7 @@ TEST_CASE(live_rate_change)
     live.setSessionRate(48000);
     live.update();
     CHECK(live.irPath().empty() && !live.irError().empty());
+    CHECK(live.missingIr() == dir / "cab.wav");  // not forgotten
     AmpChain builtIn;
     builtIn.prepare(48000.0);
     builtIn.process(in.data(), expected.data(), in.size());
@@ -150,8 +151,20 @@ TEST_CASE(live_ir_errors)
         CHECK(live.irPath() == dir / "good.wav");  // the old one stays in use
         CHECK(live.irError().find(name) != std::string::npos);
     }
+    CHECK(live.missingIr().empty());
+
+    // Unless the IR belongs to other settings: then the old one has to go.
+    live.restoreIr(dir / "missing.wav");
+    CHECK(live.irFailures() == ++failures && live.irError().find("missing.wav") != std::string::npos);
+    CHECK(live.irPath().empty() && live.missingIr() == dir / "missing.wav");
+    live.loadIr(dir / "bad.wav");
+    CHECK(live.missingIr() == dir / "missing.wav");  // still the one that was wanted
+    live.restoreIr(dir / "good.wav");
+    CHECK(live.irPath() == dir / "good.wav" && live.missingIr().empty() && live.irError().empty());
+
+    live.restoreIr(dir / "missing.wav");
     live.clearIr();
-    CHECK(live.irPath().empty() && live.irError().empty());
+    CHECK(live.irPath().empty() && live.missingIr().empty() && live.irError().empty());
 }
 
 TEST_CASE(live_peak_levels)

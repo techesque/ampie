@@ -2,5 +2,8 @@
 <gresources>
   <gresource prefix="/org/ampie">
     <file>style.css</file>
+    <file alias="presets/clean.json">../presets/clean.json</file>
+    <file alias="presets/crunch.json">../presets/crunch.json</file>
+    <file alias="presets/lead.json">../presets/lead.json</file>
   </gresource>
 </gresources>

@@ -15,7 +15,7 @@ foreach name : [
   'noise_gate', 'limiter',
   'ir_convolution', 'ir_preparation', 'ir_files', 'cabinet_switching',
   'ir_handover_threads',
-  'preset_round_trip', 'preset_rejects_malformed', 'param_bank',
+  'preset_round_trip', 'preset_rejects_malformed', 'preset_ir_file', 'param_bank',
 ]
   test(name, ampie_tests, args: name, timeout: 120)
 endforeach
@@ -59,10 +59,15 @@ if pipewire.found() and pw_metadata.found() and pw_jack.found()
     timeout: 120)
 endif
 
-ampie_ui_tests = executable('ampie-ui-tests', 'main.cpp', 'test_ui_logic.cpp',
+ampie_ui_tests = executable('ampie-ui-tests',
+  'main.cpp', 'test_preset_library.cpp', 'test_session.cpp', 'test_ui_logic.cpp',
   dependencies: [ampie_ui_dep, test_deps])
 
-foreach name : ['knob_steps', 'knob_dragging', 'meter_movement', 'display_texts', 'device_choices']
+foreach name : [
+  'knob_steps', 'knob_dragging', 'meter_movement', 'display_texts', 'device_choices', 'preset_choices',
+  'starter_presets', 'preset_library', 'preset_library_names', 'preset_library_problems',
+  'session_round_trip', 'session_damaged', 'session_engine',
+]
   test(name, ampie_ui_tests, args: name)
 endforeach
 
@@ -72,9 +77,14 @@ if broadwayd.found() and pipewire.found() and pw_jack.found()
   test('window', pw_jack,
     args: [
       executable('test-window', 'test_window.cpp', dependencies: [ampie_ui_dep, test_deps]),
-      broadwayd, pipewire, files('pipewire-test.conf'),
+      broadwayd, pipewire, files('pipewire-test.conf'), ampie,
     ],
     timeout: 120)
+endif
+
+desktop_file_validate = find_program('desktop-file-validate', required: false)
+if desktop_file_validate.found()
+  test('desktop_file', desktop_file_validate, args: desktop_file)
 endif
 
 benchmark('realtime_load', executable('ampie-benchmark', 'benchmark.cpp', dependencies: test_deps), verbose: true)

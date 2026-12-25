@@ -15,6 +15,8 @@ public:
 
     /// Does nothing if nothing has changed, so an open list stays open.
     void show(const Choices& choices);
+    /// Undoes a choice that has come to nothing. Not from signal_chosen().
+    void showAgain();
     const Choices& choices() const { return choices_; }
 
     /// The user has chosen an item, given by its position.

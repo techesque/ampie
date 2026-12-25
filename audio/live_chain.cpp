@@ -87,8 +87,8 @@ void LiveChain::prepare(unsigned rate)
     chainRate_ = rate;
     if (rateChanged && !irPath_.empty()) {
         const auto path = irPath_;
-        clearIr();
-        loadIr(path);
+        clearIr();  // it was prepared for another rate
+        restoreIr(path);
     }
     preparedRate_.store(rate);
 }
@@ -98,6 +98,7 @@ void LiveChain::loadIr(const std::filesystem::path& path)
     try {
         chain_.publishIr(ampie::loadIr(path, chainRate_));
         irPath_ = path;
+        missingIr_.clear();
         irError_.clear();
     } catch (const IrError& e) {
         irError_ = e.what();
@@ -105,10 +106,23 @@ void LiveChain::loadIr(const std::filesystem::path& path)
     }
 }
 
+void LiveChain::restoreIr(const std::filesystem::path& path)
+{
+    const unsigned failuresBefore = irFailures_;
+    loadIr(path);
+    if (irFailures_ == failuresBefore)
+        return;
+    const std::string error = irError_;
+    clearIr();
+    irError_ = error;
+    missingIr_ = path;
+}
+
 void LiveChain::clearIr()
 {
     chain_.publishIr(nullptr);
     irPath_.clear();
+    missingIr_.clear();
     irError_.clear();
 }
 

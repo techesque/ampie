@@ -28,9 +28,12 @@ std::string presetToJson(const Preset& preset);
 /// out of range or unrecognised throws PresetError with a readable message.
 Preset presetFromJson(std::string_view text);
 
-/// Writes to a temporary file and renames it, so a failure cannot leave a
-/// half-written preset behind.
+/// A failure cannot leave a half-written preset behind.
 void savePreset(const Preset& preset, const std::filesystem::path& path);
 Preset loadPreset(const std::filesystem::path& path);
+
+/// Where a preset's IR is. A relative path starts at the preset file's folder.
+/// Empty means the built-in cabinet.
+std::filesystem::path irFile(const Preset& preset, const std::filesystem::path& presetFile);
 
 }  // namespace ampie

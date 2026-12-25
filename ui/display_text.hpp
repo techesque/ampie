@@ -17,6 +17,7 @@ std::string valueText(const ParamInfo& info, float value);
 struct Choices {
     std::vector<std::string> labels;
     std::optional<std::size_t> selected;
+    std::string unselected = {};  // shown if nothing is selected, in place of the list's usual text
 
     bool operator==(const Choices&) const = default;
 };
@@ -28,6 +29,10 @@ Choices outputChoices(const EngineStatus& status);
 /// In the order of kBufferSizes. Selects the size that was asked for, or
 /// otherwise the one in use.
 Choices bufferChoices(const EngineStatus& status);
+
+/// `current` is the preset chosen last, or empty. Once its settings have been
+/// changed it is no longer selected, so that it can be chosen again.
+Choices presetChoices(const std::vector<std::string>& names, const std::string& current, bool changed);
 
 struct StatusTexts {
     std::string sampleRate;
@@ -41,6 +46,8 @@ StatusTexts statusTexts(const EngineStatus& status);
 /// The most important problem with the audio, or an empty string.
 std::string audioProblem(const EngineStatus& status);
 
+/// Problem with the impulse response, or an empty string.
+std::string irProblem(const EngineStatus& status);
 std::string cabinetText(const EngineStatus& status);
 
 }  // namespace ampie

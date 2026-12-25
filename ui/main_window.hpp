@@ -7,12 +7,16 @@
 #include "ui/knob.hpp"
 #include "ui/message_bar.hpp"
 #include "ui/meter.hpp"
+#include "ui/preset_library.hpp"
+#include "ui/session.hpp"
 
 #include <gtkmm.h>
 
 #include <array>
 #include <chrono>
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,13 +24,17 @@ namespace ampie {
 
 class MainWindow : public Gtk::ApplicationWindow {
 public:
-    /// The engine must outlive the window. Starting it is up to the caller.
-    explicit MainWindow(AudioEngine& engine);
+    /// Presets and the last session are kept in `configFolder`. The session is
+    /// restored here, so start the engine afterwards, and it will use the right
+    /// devices at once. The engine must outlive the window.
+    MainWindow(AudioEngine& engine, const std::filesystem::path& configFolder);
+    /// Saves the session.
     ~MainWindow() override;
 
 private:
     void buildTopBar();
     void buildAmpPanel();
+    void buildPresets();
     void buildCabinet();
     void buildStatusBar();
 
@@ -37,18 +45,37 @@ private:
     void onStatus(const EngineStatus& status);
     void showMute(bool running);
 
+    std::string presetName() const { return preset_ ? preset_->name : std::string(); }
+    void showPresets();
+    void loadPreset(std::size_t position);
+    void savePreset();
+    void deletePreset();
+    /// Explains what saving under the name entered would do.
+    void showSaveHint();
+
+    void saveSession(const EngineStatus& status);
+
     void openIrDialog();
     void onIrChosen(const Glib::RefPtr<Gio::AsyncResult>& result, const Glib::RefPtr<Gtk::FileDialog>& dialog);
 
     AudioEngine& engine_;
     EngineStatus status_;  // as last shown
+
+    PresetLibrary library_;
+    std::optional<Preset> preset_;  // chosen last, as it is in the library
+    bool presetChanged_ = false;    // the settings are no longer those of preset_
+
+    std::filesystem::path sessionFile_;
+    Session savedSession_;
+    bool sessionFailed_ = false;  // the last attempt to save it
+
     bool updating_ = false;  // while controls are set by the program
     int ticks_ = 0;
     std::chrono::steady_clock::time_point lastTick_;
     sigc::connection timer_;
 
     std::string lastProblem_;
-    std::string dialogError_;
+    std::string notice_;  // a problem with a file, until it is dismissed
     unsigned dismissedIrFailures_ = 0;
     Glib::RefPtr<Gio::Cancellable> dialogCancel_;
 
@@ -72,8 +99,21 @@ private:
     Meter inputMeter_;
     Meter outputMeter_;
     Gtk::Box face_{Gtk::Orientation::VERTICAL, 12};
-    Gtk::Box voicingRow_{Gtk::Orientation::HORIZONTAL};
+    Gtk::Box soundRow_{Gtk::Orientation::HORIZONTAL, 8};
+    Gtk::Box voicingBox_{Gtk::Orientation::HORIZONTAL};
     std::array<Gtk::ToggleButton, kVoicingCount> voicings_;
+    ChoiceBox presets_{"No presets", "Choose a preset"};
+    Gtk::MenuButton savePreset_;
+    Gtk::Popover savePopover_;
+    Gtk::Box saveBox_{Gtk::Orientation::VERTICAL, 8};
+    Gtk::Entry saveName_;
+    Gtk::Label saveHint_;
+    Gtk::Button saveConfirm_;
+    Gtk::MenuButton deletePreset_;
+    Gtk::Popover deletePopover_;
+    Gtk::Box deleteBox_{Gtk::Orientation::VERTICAL, 8};
+    Gtk::Label deleteQuestion_;
+    Gtk::Button deleteConfirm_{"Delete"};
     Gtk::Box knobRow_{Gtk::Orientation::HORIZONTAL, 2};
     std::vector<std::unique_ptr<Knob>> knobs_;
 

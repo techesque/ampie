@@ -38,6 +38,17 @@ TEST_CASE(preset_round_trip)
     CHECK(!std::filesystem::exists(dir / "q.json"));
 }
 
+TEST_CASE(preset_ir_file)
+{
+    Preset preset;
+    CHECK(irFile(preset, "/presets/p.json").empty());
+    preset.irPath = "irs/cab.wav";
+    CHECK(irFile(preset, "/presets/p.json") == "/presets/irs/cab.wav");
+    CHECK(irFile(preset, "p.json") == "irs/cab.wav");
+    preset.irPath = "/elsewhere/cab.wav";
+    CHECK(irFile(preset, "/presets/p.json") == "/elsewhere/cab.wav");
+}
+
 TEST_CASE(preset_rejects_malformed)
 {
     const auto with = [](const std::string& rest) { return R"({"format": "ampie-preset", "version": 1, )" + rest + "}"; };

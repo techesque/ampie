@@ -12,6 +12,7 @@ namespace {
 
 constexpr unsigned kTickMilliseconds = 33;  // about 30 meter updates per second
 constexpr int kTicksPerStatus = 3;
+constexpr int kTicksPerSessionCheck = 60;  // about 2 seconds
 
 /// Requested when the server uses a size that is not on offer, such as
 /// PipeWire's usual 1024, which is too slow to play through.
@@ -40,8 +41,10 @@ Gtk::Label& captionFor(Gtk::Widget& control, const char* text)
 
 }  // namespace
 
-MainWindow::MainWindow(AudioEngine& engine)
+MainWindow::MainWindow(AudioEngine& engine, const std::filesystem::path& configFolder)
     : engine_(engine),
+      library_(configFolder / "presets", starterPresets()),
+      sessionFile_(configFolder / "session.json"),
       lastTick_(std::chrono::steady_clock::now()),
       inputMeter_("IN", "CLIP", kInputClip,
                   "Level from the audio interface, in dB below full scale. If CLIP lights up, turn down the gain on "
@@ -55,6 +58,7 @@ MainWindow::MainWindow(AudioEngine& engine)
 
     root_.add_css_class("ampie");
     buildTopBar();
+    buildPresets();
     buildAmpPanel();
     buildCabinet();
     buildStatusBar();
@@ -70,9 +74,26 @@ MainWindow::MainWindow(AudioEngine& engine)
     audioMessage_.button().signal_clicked().connect([this] { engine_.start(); });
     irMessage_.set_name("ir-message");
     irMessage_.button().signal_clicked().connect([this] {
-        dialogError_.clear();
-        dismissedIrFailures_ = status_.irFailures;
-        irMessage_.show("");
+        if (!notice_.empty())
+            notice_.clear();
+        else
+            dismissedIrFailures_ = status_.irFailures;
+        irMessage_.show("");  // if there is another problem, it follows with the next status
+    });
+
+    savedSession_ = loadSession(sessionFile_, notice_);
+    restoreSession(savedSession_, engine_);
+    if (const auto* entry = library_.find(savedSession_.sound.name)) {
+        try {
+            preset_ = library_.load(*entry);
+        } catch (const PresetError&) {
+            // Its settings are in the session. The file is reported if it is chosen again.
+        }
+    }
+    // Shows presets that have been copied into the folder in the meantime.
+    property_is_active().signal_changed().connect([this] {
+        if (is_active())
+            library_.refresh();
     });
 
     showControls();
@@ -85,6 +106,10 @@ MainWindow::~MainWindow()
     timer_.disconnect();
     if (dialogCancel_)
         dialogCancel_->cancel();
+    engine_.waitUntilIdle();
+    saveSession(engine_.status());
+    if (sessionFailed_)
+        g_printerr("ampie: %s\n", notice_.c_str());
 }
 
 // --- Construction -----------------------------------------------------------
@@ -143,8 +168,8 @@ void MainWindow::buildTopBar()
 
 void MainWindow::buildAmpPanel()
 {
-    voicingRow_.add_css_class("linked");
-    voicingRow_.set_halign(Gtk::Align::CENTER);
+    voicingBox_.add_css_class("linked");
+    voicingBox_.set_margin_end(12);
     for (std::size_t i = 0; i < voicings_.size(); ++i) {
         auto& button = voicings_[i];
         button.set_label(kVoicingNames[i]);
@@ -156,8 +181,13 @@ void MainWindow::buildAmpPanel()
             if (!updating_ && voicings_[i].get_active())
                 engine_.params().setVoicing(static_cast<Voicing>(i));
         });
-        voicingRow_.append(button);
+        voicingBox_.append(button);
     }
+    soundRow_.append(voicingBox_);
+    soundRow_.append(captionFor(presets_, "Preset"));
+    soundRow_.append(presets_);
+    soundRow_.append(savePreset_);
+    soundRow_.append(deletePreset_);
 
     knobRow_.set_homogeneous(true);
     knobRow_.set_vexpand(true);
@@ -169,7 +199,7 @@ void MainWindow::buildAmpPanel()
 
     face_.add_css_class("face");
     face_.set_hexpand(true);
-    face_.append(voicingRow_);
+    face_.append(soundRow_);
     face_.append(knobRow_);
     face_.append(cabinet_);
 
@@ -178,6 +208,60 @@ void MainWindow::buildAmpPanel()
     panel_.append(inputMeter_);
     panel_.append(face_);
     panel_.append(outputMeter_);
+}
+
+void MainWindow::buildPresets()
+{
+    presets_.set_name("preset");
+    presets_.set_hexpand(true);
+    presets_.set_size_request(140, -1);  // names are cut off, but not entirely
+    presets_.signal_chosen().connect(sigc::mem_fun(*this, &MainWindow::loadPreset));
+
+    saveName_.set_name("preset-name");
+    saveName_.set_max_length(60);
+    saveName_.set_width_chars(28);
+    saveName_.signal_changed().connect(sigc::mem_fun(*this, &MainWindow::showSaveHint));
+    saveName_.signal_activate().connect(sigc::mem_fun(*this, &MainWindow::savePreset));
+    saveHint_.add_css_class("caption");
+    saveHint_.set_xalign(0.0f);
+    saveHint_.set_wrap(true);
+    saveHint_.set_max_width_chars(34);
+    saveConfirm_.set_name("save-preset-confirm");
+    saveConfirm_.signal_clicked().connect(sigc::mem_fun(*this, &MainWindow::savePreset));
+    auto& nameCaption = captionFor(saveName_, "Preset name");
+    nameCaption.set_xalign(0.0f);
+    saveBox_.append(nameCaption);
+    saveBox_.append(saveName_);
+    saveBox_.append(saveHint_);
+    saveBox_.append(saveConfirm_);
+    savePopover_.set_child(saveBox_);
+    savePopover_.signal_show().connect([this] {
+        saveName_.set_text(presetName());
+        showSaveHint();
+        saveName_.grab_focus();  // also selects the text
+    });
+    savePreset_.set_name("save-preset");
+    savePreset_.set_child(*Gtk::make_managed<Gtk::Label>("Save…"));  // set_label() would add an arrow
+    savePreset_.set_tooltip_text("Save the controls and the cabinet as a preset");
+    savePreset_.set_popover(savePopover_);
+
+    deleteQuestion_.set_xalign(0.0f);
+    deleteQuestion_.set_wrap(true);
+    deleteQuestion_.set_wrap_mode(Pango::WrapMode::WORD_CHAR);
+    deleteQuestion_.set_max_width_chars(34);
+    deleteConfirm_.set_name("delete-preset-confirm");
+    deleteConfirm_.signal_clicked().connect(sigc::mem_fun(*this, &MainWindow::deletePreset));
+    deleteBox_.append(deleteQuestion_);
+    deleteBox_.append(deleteConfirm_);
+    deletePopover_.set_child(deleteBox_);
+    deletePopover_.signal_show().connect([this] {
+        const auto* entry = library_.find(presetName());
+        deleteQuestion_.set_text("Delete the preset \"" + presetName() + "\"?" +
+                                 (entry && entry->hidesStarter ? " The built-in preset of this name will be back." : ""));
+    });
+    deletePreset_.set_name("delete-preset");
+    deletePreset_.set_child(*Gtk::make_managed<Gtk::Label>("Delete…"));
+    deletePreset_.set_popover(deletePopover_);
 }
 
 void MainWindow::buildCabinet()
@@ -250,6 +334,10 @@ bool MainWindow::onTick()
 
     if (++ticks_ % kTicksPerStatus == 0)
         onStatus(engine_.status());
+    // Now and then, so that little is lost if the program is not closed properly.
+    // While requests are waiting, the status does not show them yet.
+    if (ticks_ % kTicksPerSessionCheck == 0 && status_.settled)
+        saveSession(status_);
     return true;
 }
 
@@ -272,15 +360,14 @@ void MainWindow::onStatus(const EngineStatus& status)
         audioMessage_.show(problem);
     lastProblem_ = std::move(problem);
 
-    if (!dialogError_.empty())
-        irMessage_.show(dialogError_);
-    else if (!status.irError.empty() && status.irFailures != dismissedIrFailures_)
-        irMessage_.show("The impulse response was not loaded: " + status.irError);
+    if (!notice_.empty())
+        irMessage_.show(notice_);
     else
-        irMessage_.show("");
+        irMessage_.show(status.irFailures != dismissedIrFailures_ ? irProblem(status) : "");
     cabinetName_.set_text(cabinetText(status));
-    cabinetName_.set_tooltip_text(status.irPath.string());
-    clearIr_.set_sensitive(!status.irPath.empty());
+    cabinetName_.set_tooltip_text(status.chosenIr().string());
+    clearIr_.set_sensitive(!status.chosenIr().empty());
+    showPresets();
 
     const StatusTexts texts = statusTexts(status);
     rateText_.set_text(texts.sampleRate);
@@ -306,6 +393,116 @@ void MainWindow::showMute(bool running)
         mute_.add_css_class("muted");
     else
         mute_.remove_css_class("muted");
+}
+
+// --- Presets and the session ------------------------------------------------
+
+void MainWindow::showPresets()
+{
+    if (preset_ && status_.settled)
+        presetChanged_ = engine_.params().snapshot() != preset_->settings || status_.chosenIr() != preset_->irPath;
+
+    std::vector<std::string> names;
+    for (const auto& entry : library_.entries())
+        names.push_back(entry.name);
+    presets_.show(presetChoices(names, presetName(), presetChanged_));
+    presets_.showAgain();  // in case the preset chosen could not be loaded
+
+    const auto* entry = library_.find(presetName());
+    const bool deletable = entry && !entry->isStarter();
+    deletePreset_.set_sensitive(deletable);
+    deletePreset_.set_tooltip_text(entry && !deletable ? "Built-in presets cannot be deleted"
+                                                       : "Delete the preset chosen last");
+}
+
+/// The list itself follows with the next status, because it must not be changed
+/// while it is reporting a choice.
+void MainWindow::loadPreset(std::size_t position)
+{
+    // By name, because the library may have changed since the list was shown.
+    const std::string name = presets_.choices().labels.at(position);
+    notice_.clear();
+    try {
+        const auto* entry = library_.find(name);
+        if (!entry)
+            throw PresetError("it is no longer there");
+        preset_ = library_.load(*entry);
+    } catch (const PresetError& e) {
+        notice_ = "The preset \"" + name + "\" was not loaded: " + e.what() + ".";
+        return;
+    }
+    presetChanged_ = false;
+    engine_.params().apply(preset_->settings);
+    if (preset_->irPath.empty())
+        engine_.clearIr();
+    else
+        engine_.restoreIr(preset_->irPath);
+    showControls();
+}
+
+void MainWindow::showSaveHint()
+{
+    const std::string name = PresetLibrary::cleanName(saveName_.get_text().raw());
+    const auto* entry = library_.find(name);
+    const char* hint = "Stores the controls and the cabinet, but not the audio devices.";
+    if (entry && entry->isStarter())
+        hint = "Takes the place of the built-in preset. Delete it later to get the original back.";
+    else if (entry)
+        hint = "Replaces your preset of this name.";
+    saveHint_.set_text(hint);
+    saveConfirm_.set_label(entry ? "Replace" : "Save");
+    saveConfirm_.set_sensitive(!name.empty());
+}
+
+void MainWindow::savePreset()
+{
+    const std::string name = PresetLibrary::cleanName(saveName_.get_text().raw());
+    if (name.empty())
+        return;
+    savePopover_.popdown();
+    notice_.clear();
+    engine_.waitUntilIdle();  // an IR chosen a moment ago belongs to the preset
+    try {
+        library_.save({name, engine_.params().snapshot(), engine_.status().chosenIr().string()});
+        if (const auto* entry = library_.find(name)) {
+            preset_ = library_.load(*entry);
+            presetChanged_ = false;
+        }
+    } catch (const PresetError& e) {
+        notice_ = "The preset was not saved: " + std::string(e.what()) + ".";
+    }
+    onStatus(engine_.status());
+}
+
+void MainWindow::deletePreset()
+{
+    deletePopover_.popdown();
+    notice_.clear();
+    try {
+        if (const auto* entry = library_.find(presetName()))
+            library_.remove(*entry);
+        preset_.reset();
+    } catch (const PresetError& e) {
+        notice_ = "The preset was not deleted: " + std::string(e.what()) + ".";
+    }
+    onStatus(engine_.status());
+}
+
+void MainWindow::saveSession(const EngineStatus& status)
+{
+    const Session session = captureSession(engine_, status, presetName());
+    if (session == savedSession_)
+        return;
+    try {
+        ampie::saveSession(session, sessionFile_);
+        savedSession_ = session;
+        sessionFailed_ = false;
+    } catch (const SessionError& e) {
+        // It is tried again, but reported only once.
+        if (!sessionFailed_)
+            notice_ = "The current settings could not be saved: " + std::string(e.what()) + ".";
+        sessionFailed_ = true;
+    }
 }
 
 // --- Impulse responses ------------------------------------------------------
@@ -336,19 +533,19 @@ void MainWindow::openIrDialog()
 
 void MainWindow::onIrChosen(const Glib::RefPtr<Gio::AsyncResult>& result, const Glib::RefPtr<Gtk::FileDialog>& dialog)
 {
-    dialogError_.clear();
+    notice_.clear();
     try {
         const std::string path = dialog->open_finish(result)->get_path();
         if (path.empty())
-            dialogError_ = "Only files on this computer can be loaded. Copy the file to a local folder first.";
+            notice_ = "Only files on this computer can be loaded. Copy the file to a local folder first.";
         else
             engine_.loadIr(path);
     } catch (const Gtk::DialogError& e) {
         if (e.code() == Gtk::DialogError::FAILED)
-            dialogError_ = "The file dialog could not be opened: " + std::string(e.what());
+            notice_ = "The file dialog could not be opened: " + std::string(e.what());
         // Otherwise the user has closed it.
     } catch (const Glib::Error& e) {
-        dialogError_ = "The file could not be opened: " + std::string(e.what());
+        notice_ = "The file could not be opened: " + std::string(e.what());
     }
 }
 

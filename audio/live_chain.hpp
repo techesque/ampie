@@ -64,12 +64,17 @@ public:
 
     /// Replaces the IR, or keeps the current one and sets irError().
     void loadIr(const std::filesystem::path& path);
+    /// For settings that include their cabinet: if the file cannot be used, the
+    /// built-in cabinet takes its place and missingIr() is set as well.
+    void restoreIr(const std::filesystem::path& path);
     /// Back to the built-in cabinet.
     void clearIr();
 
     const std::filesystem::path& irPath() const { return irPath_; }  // empty means the built-in cabinet
+    /// The IR that should be in use, but could not be loaded.
+    const std::filesystem::path& missingIr() const { return missingIr_; }
     const std::string& irError() const { return irError_; }
-    /// Counts calls of loadIr() that failed, so that the same error twice in a
+    /// Counts the IRs that could not be loaded, so that the same error twice in a
     /// row can be told apart from one old error.
     unsigned irFailures() const { return irFailures_; }
     const std::string& rateError() const { return rateError_; }
@@ -94,6 +99,7 @@ private:
     unsigned attemptedRate_ = 0;
     unsigned chainRate_ = 0;  // last rate the chain was successfully prepared for
     std::filesystem::path irPath_;
+    std::filesystem::path missingIr_;
     std::string irError_;
     unsigned irFailures_ = 0;
     std::string rateError_;
