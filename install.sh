@@ -207,7 +207,8 @@ if $uninstall; then
     found=()
     for file in bin/ampie bin/ampie-live bin/ampie-render \
         share/applications/org.ampie.Ampie.desktop \
-        share/icons/hicolor/scalable/apps/org.ampie.Ampie.svg; do
+        share/icons/hicolor/scalable/apps/org.ampie.Ampie.svg \
+        share/man/man1/ampie.1 share/man/man1/ampie-live.1 share/man/man1/ampie-render.1; do
         if [ -e "$prefix/$file" ]; then found+=("$prefix/$file"); fi
     done
     [ ${#found[@]} -gt 0 ] || die "ampie is not installed in $prefix"

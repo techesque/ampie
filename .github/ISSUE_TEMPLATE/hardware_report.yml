@@ -1,0 +1,43 @@
+name: Hardware report
+description: Tell us how ampie works with your audio interface, good or bad
+title: "Hardware: "
+labels: [hardware]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Audio interface
+      description: Manufacturer and model, and the output device if it is another one
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and audio server
+      placeholder: Ubuntu 26.04, PipeWire 1.6.2
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ampie version
+    validations:
+      required: true
+  - type: input
+    id: buffer
+    attributes:
+      label: Sample rate and smallest buffer without dropouts
+      description: Play for at least ten minutes, and watch Xruns in the status bar.
+      placeholder: 48000 Hz, 128
+    validations:
+      required: true
+  - type: input
+    id: latency
+    attributes:
+      label: Latency
+      description: As reported in the status bar, and as measured with a loopback cable if you did that. Say which is which.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Profile, missing inputs, unplugging, sound, or anything else

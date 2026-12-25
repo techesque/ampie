@@ -1,0 +1,60 @@
+.\" SPDX-FileCopyrightText: 2026 James Rudge
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH AMPIE 1 "" "ampie 0.1.0" "User Commands"
+.SH NAME
+ampie \- guitar amplifier
+.SH SYNOPSIS
+.B pw\-jack ampie
+.br
+.B ampie
+.SH DESCRIPTION
+.B ampie
+takes the guitar from an audio interface, processes it like an amplifier and speaker
+cabinet in real time, and plays it through the same interface or another sound card.
+.PP
+With PipeWire, start it through
+.BR pw\-jack (1),
+which selects PipeWire's version of the JACK library.
+With a JACK server, start the server first, and then
+.B ampie
+on its own.
+.PP
+It always starts muted.
+Turn your speakers or headphones down before you unmute.
+Starting it a second time raises the window that is already open.
+.SH KEYS
+.TP
+.B Ctrl+M
+Mute or unmute.
+.TP
+.B Up, Down
+Turn the knob that has the focus.
+Hold Shift for fine steps.
+.TP
+.B Page Up, Page Down
+Turn it in large steps.
+.TP
+.B Home, End
+Lowest and highest value.
+.TP
+.B Delete, Backspace
+Back to the default.
+.SH FILES
+If
+.B XDG_CONFIG_HOME
+is set, it takes the place of
+.IR ~/.config .
+.TP
+.I ~/.config/ampie/presets/
+Your presets, one JSON file each.
+.TP
+.I ~/.config/ampie/session.json
+The last sound, devices, buffer size and bypass.
+.TP
+.I ~/.config/ampie/session\-damaged.json
+A session file that could not be read.
+.SH SEE ALSO
+.BR ampie\-live (1),
+.BR ampie\-render (1),
+.BR pw\-jack (1),
+.BR pw\-top (1)

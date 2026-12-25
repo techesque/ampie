@@ -1,0 +1,61 @@
+name: Bug report
+description: Something does not work, or sounds wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what happened, and what did you expect? Copy any message that ampie showed.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - Sound or tone
+        - Crackling, dropouts or latency
+        - Audio devices or connection
+        - The window, presets or settings
+        - Building or installing
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ampie version
+      description: The version or commit. INSTALL.LOG shows both, if you used install.sh.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and desktop
+      placeholder: Ubuntu 26.04, GNOME
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Audio server
+      description: The output of "pipewire --version", or the version of your JACK server
+      placeholder: PipeWire 1.6.2
+  - type: input
+    id: devices
+    attributes:
+      label: Audio interface
+      description: And the output device, if it is another one
+  - type: input
+    id: status
+    attributes:
+      label: Status bar
+      description: All of the text at the bottom of the window
+      placeholder: 48000 Hz, Buffer 128, Reported latency ..., DSP load ..., Xruns ...
+  - type: textarea
+    id: preset
+    attributes:
+      label: Preset
+      description: If it is about the sound, the preset file from ~/.config/ampie/presets/
+      render: json

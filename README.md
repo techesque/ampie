@@ -5,6 +5,10 @@ ampie turns the signal into the sound of an amplifier and speaker cabinet in rea
 time, played through the same interface or another sound card. It is a standalone
 program written in C++20 with a GTK 4 interface, for PipeWire or a JACK server.
 
+![The ampie window, with knobs, level meters and the preset list](docs/screenshot.png)
+
+*Taken with simulated audio devices, so the latency shown is not a real result.*
+
 ## Features
 
 - **Three voicings:** Clean, Crunch and Lead, which differ in gain structure and
@@ -242,7 +246,21 @@ has started with the defaults and kept the old file as `session-damaged.json`.
 - `tools/`: `ampie-live` and `ampie-render`
 - `presets/`: the built-in presets
 - `data/`: the desktop file and icon
+- `man/`: the manual pages
+- `docs/`: more documentation
 - `tests/`: the tests and the benchmark
+
+## More documentation
+
+- [Contributing](CONTRIBUTING.md): reporting problems, building, and rules for the code
+- [Architecture](docs/ARCHITECTURE.md): how the parts and threads work together
+- [Preset files](docs/PRESET_FORMAT.md): the format, for writing your own
+- [Tested hardware](docs/HARDWARE.md): results with real interfaces
+- [Changelog](CHANGELOG.md), [security](SECURITY.md) and
+  [code of conduct](CODE_OF_CONDUCT.md)
+
+Once ampie is installed, `man ampie`, `man ampie-live` and `man ampie-render` describe
+the programs.
 
 ## Disclaimer of warranty
 

@@ -1,0 +1,102 @@
+.\" SPDX-FileCopyrightText: 2026 James Rudge
+.\" SPDX-License-Identifier: GPL-3.0-or-later
+.TH AMPIE\-LIVE 1 "" "ampie 0.1.0" "User Commands"
+.SH NAME
+ampie\-live \- guitar amplifier, controlled from a terminal
+.SH SYNOPSIS
+.B pw\-jack ampie\-live
+.RI [ options ]
+.SH DESCRIPTION
+.B ampie\-live
+is the amplifier of
+.BR ampie (1)
+without the window.
+With PipeWire, start it through
+.BR pw\-jack (1).
+.PP
+It always starts muted.
+Turn your speakers or headphones down, and then type
+.BR unmute .
+It does not read or change the presets and session of
+.BR ampie .
+.SH OPTIONS
+.TP
+.B \-\-list
+List the audio devices and exit.
+.TP
+.BI \-\-input " n"
+Input channel to use, by its number in the list.
+.TP
+.BI \-\-output " n"
+Output pair to use, by its number in the list.
+.TP
+.BI \-\-buffer " n"
+Request a buffer size of 64, 128, 256 or 512 samples.
+The server may use another one.
+.TP
+.BI \-\-preset " file"
+Settings to start with.
+.TP
+.BI \-\-ir " file"
+Cabinet impulse response.
+It overrides the cabinet of the preset and switches the cabinet on.
+.TP
+.BR \-h ", " \-\-help
+Show a short description.
+.SH COMMANDS
+Type these while it runs.
+.TP
+.BR unmute ", " mute
+Sound on or off.
+.TP
+.B bypass on\fR|\fBoff
+Pass the guitar through unprocessed.
+.TP
+.BI voicing " name"
+.BR clean ", " crunch " or " lead .
+.TP
+.I control value
+Set a control, for example
+.BR "gain 6.5" .
+The controls are
+.BR input ", " gate ", " gain ", " bass ", " mid ", " treble ", " presence " and " master .
+.TP
+.B cab on\fR|\fBoff
+Speaker cabinet.
+.TP
+.BI ir " file\fR|\fBnone"
+Load a cabinet impulse response, or go back to the built\-in one.
+.TP
+.B list
+List the audio devices.
+.TP
+.BI in " n\fR, " "\fBout " n
+Choose a device from that list.
+.TP
+.BI buffer " n"
+Request a buffer size.
+.TP
+.B reconnect
+Reconnect after a device or the server went away.
+This mutes the sound.
+.TP
+.B status
+Show the settings and the state of the audio.
+.TP
+.B help
+List the commands.
+.TP
+.B quit
+End the program.
+.SH EXIT STATUS
+0 if all went well, 1 for a problem with a file or the audio, and 2 if the command line was
+wrong.
+.SH EXAMPLES
+.EX
+pw\-jack ampie\-live \-\-list
+pw\-jack ampie\-live \-\-input 1 \-\-output 1 \-\-buffer 128 \-\-preset lead.json
+.EE
+.SH SEE ALSO
+.BR ampie (1),
+.BR ampie\-render (1),
+.BR pw\-jack (1)
