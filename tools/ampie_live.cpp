@@ -55,8 +55,6 @@ constexpr const char* kCommands =
     "  status                show the settings and the state of the audio\n"
     "  quit\n";
 
-constexpr std::array<unsigned, 4> kBufferSizes{64, 128, 256, 512};
-
 volatile sig_atomic_t interrupted = 0;
 
 struct UsageError : std::runtime_error {
@@ -76,7 +74,7 @@ Number parseNumber(std::string_view text)
 unsigned parseBufferSize(std::string_view text)
 {
     const auto frames = parseNumber<unsigned>(text);
-    if (std::find(kBufferSizes.begin(), kBufferSizes.end(), frames) == kBufferSizes.end())
+    if (std::find(ampie::kBufferSizes.begin(), ampie::kBufferSizes.end(), frames) == ampie::kBufferSizes.end())
         throw UsageError("the buffer size must be 64, 128, 256 or 512");
     return frames;
 }

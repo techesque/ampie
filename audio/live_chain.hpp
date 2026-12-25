@@ -12,6 +12,23 @@
 
 namespace ampie {
 
+/// Highest absolute sample value since it was last read. One thread adds, one
+/// other thread takes; both are lock-free.
+class PeakLevel {
+public:
+    void add(float peak) noexcept
+    {
+        // A take() between these two only loses a peak lower than the one it returned.
+        if (peak > peak_.load(std::memory_order_relaxed))
+            peak_.store(peak, std::memory_order_relaxed);
+    }
+    float take() noexcept { return peak_.exchange(0.0f, std::memory_order_relaxed); }
+
+private:
+    std::atomic<float> peak_{0.0f};
+    static_assert(std::atomic<float>::is_always_lock_free);
+};
+
 class LiveChain {
 public:
     /// Starts muted.
@@ -23,6 +40,12 @@ public:
     /// Tell the chain the server's sample rate. Any thread, real-time safe. The
     /// output is silent from here until the worker has called update().
     void setSessionRate(unsigned rate) noexcept { sessionRate_.store(rate); }
+
+    /// Highest levels since the previous call, for one reader (the meters). The
+    /// input is measured as it arrives from the device, before the input gain;
+    /// the output is what is sent to the device, so it shows nothing when muted.
+    float takeInputPeak() noexcept { return inputPeak_.take(); }
+    float takeOutputPeak() noexcept { return outputPeak_.take(); }
 
     // --- Audio thread ---
 
@@ -46,12 +69,17 @@ public:
 
     const std::filesystem::path& irPath() const { return irPath_; }  // empty means the built-in cabinet
     const std::string& irError() const { return irError_; }
+    /// Counts calls of loadIr() that failed, so that the same error twice in a
+    /// row can be told apart from one old error.
+    unsigned irFailures() const { return irFailures_; }
     const std::string& rateError() const { return rateError_; }
 
 private:
     void prepare(unsigned rate);
 
     AmpChain chain_;
+    PeakLevel inputPeak_;
+    PeakLevel outputPeak_;
 
     // Together these keep process() and prepare() apart without a lock. The
     // audio thread raises inProcess_ and then looks at preparedRate_; the worker
@@ -67,6 +95,7 @@ private:
     unsigned chainRate_ = 0;  // last rate the chain was successfully prepared for
     std::filesystem::path irPath_;
     std::string irError_;
+    unsigned irFailures_ = 0;
     std::string rateError_;
 };
 

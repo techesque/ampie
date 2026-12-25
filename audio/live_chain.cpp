@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <stdexcept>
 #include <thread>
 
@@ -11,6 +12,15 @@ namespace {
 /// Assumed until a server says otherwise, so that IRs can be checked at once.
 constexpr unsigned kInitialRate = 48000;
 constexpr std::size_t kChunk = 256;
+
+/// NaN is skipped, because no comparison with it is true.
+float peakOf(const float* samples, std::size_t n) noexcept
+{
+    float peak = 0.0f;
+    for (std::size_t i = 0; i < n; ++i)
+        peak = std::max(peak, std::fabs(samples[i]));
+    return peak;
+}
 }  // namespace
 
 LiveChain::LiveChain() : sessionRate_(kInitialRate)
@@ -25,6 +35,9 @@ void LiveChain::process(const float* in, float* left, float* right, std::size_t 
     const unsigned prepared = preparedRate_.load();
     const bool ready = prepared != 0 && prepared == sessionRate_.load();
 
+    if (in)
+        inputPeak_.add(peakOf(in, n));
+
     // Working in a local buffer allows for missing outputs and for a server
     // that hands out the same buffer twice.
     float chunk[kChunk];
@@ -36,6 +49,7 @@ void LiveChain::process(const float* in, float* left, float* right, std::size_t 
             std::fill_n(chunk, count, 0.0f);
         if (ready)
             chain_.process(chunk, chunk, count);
+        outputPeak_.add(peakOf(chunk, count));
         for (float* out : {left, right})
             if (out)
                 std::copy_n(chunk, count, out + done);
@@ -87,6 +101,7 @@ void LiveChain::loadIr(const std::filesystem::path& path)
         irError_.clear();
     } catch (const IrError& e) {
         irError_ = e.what();
+        ++irFailures_;
     }
 }
 

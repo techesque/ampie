@@ -5,6 +5,7 @@
 #include "audio/live_chain.hpp"
 #include "audio/port_names.hpp"
 
+#include <array>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -17,6 +18,9 @@
 
 namespace ampie {
 
+/// The buffer sizes to offer, in samples.
+inline constexpr std::array<unsigned, 4> kBufferSizes{64, 128, 256, 512};
+
 /// A snapshot of the engine, for display. Error texts are complete sentences or
 /// messages for the user, and empty when all is well.
 struct EngineStatus {
@@ -24,6 +28,7 @@ struct EngineStatus {
     std::string serverError;  // why not running, or why running silently
     std::string routeError;   // a chosen device is missing or not connected
     std::string irError;      // the last IR could not be used
+    unsigned irFailures = 0;  // goes up with each IR that could not be used
 
     unsigned sampleRate = 0;
     unsigned bufferSize = 0;           // what the server actually uses
@@ -55,6 +60,11 @@ public:
     /// The engine itself only touches the mute control: it starts out muted, and
     /// is muted again by start() and when the server stops.
     ParamBank& params() noexcept { return live_.params(); }
+
+    /// Highest levels since the previous call, for one reader (the meters). See
+    /// LiveChain. Zero while no audio is running.
+    float takeInputPeak() noexcept { return live_.takeInputPeak(); }
+    float takeOutputPeak() noexcept { return live_.takeOutputPeak(); }
 
     /// Connect to the server if necessary, then to the chosen devices, or to the
     /// first ones found if none were chosen. Also serves to reconnect after the

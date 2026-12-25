@@ -1,0 +1,100 @@
+#include "ui/display_text.hpp"
+
+#include <algorithm>
+#include <cstdio>
+
+namespace ampie {
+
+namespace {
+
+template <typename... Args>
+std::string format(const char* pattern, Args... args)
+{
+    char text[64];
+    std::snprintf(text, sizeof text, pattern, args...);
+    return text;
+}
+
+std::string missing(const std::string& port) { return port + " (not available)"; }
+
+}  // namespace
+
+std::string valueText(const ParamInfo& info, float value)
+{
+    if (value <= info.min && (info.id == ParamId::gate || info.id == ParamId::master))
+        return "Off";
+    const auto number = static_cast<double>(value);
+    if (info.unit.empty())
+        return format("%.1f", number);
+    return format(value == 0.0f ? "%.1f " : "%+.1f ", number) + std::string(info.unit);
+}
+
+Choices inputChoices(const EngineStatus& status)
+{
+    Choices choices;
+    for (const auto& input : status.inputs) {
+        if (input.port == status.input)
+            choices.selected = choices.labels.size();
+        choices.labels.push_back(input.label);
+    }
+    if (!choices.selected && !status.input.empty()) {
+        choices.selected = choices.labels.size();
+        choices.labels.push_back(missing(status.input));
+    }
+    return choices;
+}
+
+Choices outputChoices(const EngineStatus& status)
+{
+    Choices choices;
+    for (const auto& output : status.outputs) {
+        if (output.left == status.outputLeft && output.right == status.outputRight)
+            choices.selected = choices.labels.size();
+        choices.labels.push_back(output.label);
+    }
+    if (!choices.selected && !status.outputLeft.empty()) {
+        choices.selected = choices.labels.size();
+        choices.labels.push_back(missing(status.outputLeft));
+    }
+    return choices;
+}
+
+Choices bufferChoices(const EngineStatus& status)
+{
+    Choices choices;
+    const unsigned shown = status.requestedBufferSize != 0 ? status.requestedBufferSize : status.bufferSize;
+    for (const unsigned size : kBufferSizes) {
+        if (size == shown)
+            choices.selected = choices.labels.size();
+        choices.labels.push_back(std::to_string(size));
+    }
+    return choices;
+}
+
+StatusTexts statusTexts(const EngineStatus& status)
+{
+    if (!status.running)
+        return {status.serverError.empty() ? "Connecting…" : "Not connected", "", "", "", ""};
+
+    StatusTexts texts;
+    texts.sampleRate = std::to_string(status.sampleRate) + " Hz";
+    texts.buffer = "Buffer " + std::to_string(status.bufferSize);
+    if (status.requestedBufferSize != 0 && status.requestedBufferSize != status.bufferSize)
+        texts.buffer += " (" + std::to_string(status.requestedBufferSize) + " requested)";
+    texts.latency = format("Reported latency %.1f ms", status.latencyMs);
+    texts.load = format("DSP load %.0f%%", static_cast<double>(status.dspLoad));
+    texts.xruns = "Xruns " + std::to_string(status.xruns);
+    return texts;
+}
+
+std::string audioProblem(const EngineStatus& status)
+{
+    return status.serverError.empty() ? status.routeError : status.serverError;
+}
+
+std::string cabinetText(const EngineStatus& status)
+{
+    return status.irPath.empty() ? "Built-in cabinet" : status.irPath.filename().string();
+}
+
+}  // namespace ampie

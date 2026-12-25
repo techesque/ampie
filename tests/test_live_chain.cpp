@@ -10,6 +10,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <thread>
 
@@ -141,14 +142,49 @@ TEST_CASE(live_ir_errors)
 
     LiveChain live;
     live.loadIr(dir / "good.wav");
-    CHECK(live.irPath() == dir / "good.wav" && live.irError().empty());
-    for (const char* name : {"bad.wav", "missing.wav"}) {
+    CHECK(live.irPath() == dir / "good.wav" && live.irError().empty() && live.irFailures() == 0);
+    unsigned failures = 0;
+    for (const char* name : {"bad.wav", "missing.wav", "missing.wav"}) {
         live.loadIr(dir / name);
+        CHECK(live.irFailures() == ++failures);
         CHECK(live.irPath() == dir / "good.wav");  // the old one stays in use
         CHECK(live.irError().find(name) != std::string::npos);
     }
     live.clearIr();
     CHECK(live.irPath().empty() && live.irError().empty());
+}
+
+TEST_CASE(live_peak_levels)
+{
+    LiveChain live;
+    const auto in = guitar(0.5, 9600);
+    const auto top = static_cast<float>(peak(in));
+    CHECK(live.takeInputPeak() == 0.0f && live.takeOutputPeak() == 0.0f);
+
+    // Muted: the input can be checked before anything is heard.
+    play(live, in);
+    CHECK(live.takeInputPeak() == top && live.takeOutputPeak() == 0.0f);
+    CHECK(live.takeInputPeak() == 0.0f);  // reading starts afresh
+
+    // The highest of several blocks counts, and the input gain does not.
+    live.params().setMuted(false);
+    live.params().set(ParamId::input, 12.0f);
+    const auto out = play(live, in);
+    play(live, std::vector<float>(64));
+    CHECK(live.takeInputPeak() == top);
+    CHECK(live.takeOutputPeak() >= static_cast<float>(peak(out)) && peak(out) > 0.01);
+
+    // A faulty sample does not hide the others.
+    auto broken = in;
+    broken[10] = std::numeric_limits<float>::quiet_NaN();
+    play(live, broken);
+    CHECK(live.takeInputPeak() == top);
+
+    // The input is still measured while the output waits for a new rate.
+    live.setSessionRate(44100);
+    live.takeOutputPeak();
+    play(live, in);
+    CHECK(live.takeInputPeak() == top && live.takeOutputPeak() == 0.0f);
 }
 
 /// A new session must not begin with the tail of the old one, nor with the short

@@ -39,7 +39,8 @@ ampie_audio_tests = executable('ampie-audio-tests',
 
 foreach name : [
   'live_starts_muted', 'live_missing_buffers', 'live_rate_change', 'live_unsupported_rate',
-  'live_ir_errors', 'live_restart_is_silent', 'live_threads', 'port_names',
+  'live_ir_errors', 'live_restart_is_silent', 'live_peak_levels', 'live_threads',
+  'port_names',
 ]
   test(name, ampie_audio_tests, args: name, timeout: 120)
 endforeach
@@ -54,6 +55,24 @@ if pipewire.found() and pw_metadata.found() and pw_jack.found()
     args: [
       executable('test-audio-engine', 'test_audio_engine.cpp', dependencies: [ampie_audio_dep, test_deps]),
       pipewire, pw_metadata, files('pipewire-test.conf'), ampie_live,
+    ],
+    timeout: 120)
+endif
+
+ampie_ui_tests = executable('ampie-ui-tests', 'main.cpp', 'test_ui_logic.cpp',
+  dependencies: [ampie_ui_dep, test_deps])
+
+foreach name : ['knob_steps', 'knob_dragging', 'meter_movement', 'display_texts', 'device_choices']
+  test(name, ampie_ui_tests, args: name)
+endforeach
+
+# Runs the window on a display server of its own, so nothing appears on screen.
+broadwayd = find_program('gtk4-broadwayd', required: false)
+if broadwayd.found() and pipewire.found() and pw_jack.found()
+  test('window', pw_jack,
+    args: [
+      executable('test-window', 'test_window.cpp', dependencies: [ampie_ui_dep, test_deps]),
+      broadwayd, pipewire, files('pipewire-test.conf'),
     ],
     timeout: 120)
 endif

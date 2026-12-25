@@ -21,8 +21,13 @@ sndfile_dep = dependency('sndfile')
 json_dep = dependency('nlohmann_json')
 jack_dep = dependency('jack')
 threads_dep = dependency('threads')
+# As a system dependency, so that warnings in its headers are not reported.
+gtkmm_dep = dependency('gtkmm-4.0', version: '>= 4.14', include_type: 'system')
+
+gnome = import('gnome')
 
 subdir('dsp')
 subdir('audio')
+subdir('ui')
 subdir('tools')
 subdir('tests')

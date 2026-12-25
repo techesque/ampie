@@ -394,6 +394,7 @@ void AudioEngine::updateStatus()
     }
     current_.irPath = live_.irPath();
     current_.irError = live_.irError();
+    current_.irFailures = live_.irFailures();
 
     const std::lock_guard lock(mutex_);
     status_ = current_;
