@@ -15,6 +15,26 @@ There are three programs:
 - `ampie-live`: the same amplifier, controlled from a terminal
 - `ampie-render`: runs a WAV file through the amplifier, without any audio server
 
+## Installing
+
+```sh
+./install.sh
+```
+
+This installs what is missing through your package manager (Debian, Ubuntu, Fedora
+or Arch), builds ampie, and installs it for you alone, in `~/.local`. Use
+`./install.sh --system` to install it for all users, in `/usr/local`, and
+`./install.sh --help` for the other options.
+
+What it did is recorded in `~/.local/share/ampie/INSTALL.LOG`, or
+`/usr/local/share/ampie/INSTALL.LOG` with `--system`: the command and time, the
+packages added or upgraded, and the files and folders. Each run is added at the end.
+
+To remove it, add `--uninstall` to the options you installed it with. Your presets,
+the log and the packages it added are kept.
+
+The next two sections are for building it by hand.
+
 ## Dependencies
 
 A C++20 compiler, Meson 1.6 or later, gtkmm 4.14 or later, a JACK library, libsndfile and
