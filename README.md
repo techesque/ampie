@@ -17,7 +17,7 @@ There are three programs:
 
 ## Dependencies
 
-A C++20 compiler, Meson, gtkmm 4.14 or later, a JACK library, libsndfile and
+A C++20 compiler, Meson 1.6 or later, gtkmm 4.14 or later, a JACK library, libsndfile and
 nlohmann/json. The package names below were checked by building on Ubuntu 26.04
 only.
 
