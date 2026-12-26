@@ -14,10 +14,11 @@ program written in C++20 with a GTK 4 interface, for PipeWire or a JACK server.
 - **Three voicings:** Clean, Crunch and Lead, which differ in gain structure and
   filtering, not just in the amount of gain
 - **A complete signal chain:** input gain, noise gate, three-stage preamp, tone
-  controls, power amp with presence, cabinet, effects, master volume and a safety limiter.
-  The distortion stages run at four times the sample rate to reduce aliasing
+  controls, power amp with presence, cabinet, master volume and a safety limiter. The
+  distortion stages run at four times the sample rate to reduce aliasing
 - **Effects:** a compressor, tremolo or vibrato, a chorus, a spring reverb and a room
-  reverb, each with its own switch. All are off until you switch them on
+  reverb, each with its own switch. The chorus and the reverbs are in stereo. All are off
+  until you switch them on
 - **Cabinets:** a simple built-in one, or your own impulse responses (IRs) from WAV
   files, without added latency
 - **Presets:** save, load and delete your own, next to three built-in ones. The last
@@ -159,10 +160,10 @@ Each effect has a section of its own below the amplifier. Its controls are greye
 until you switch it on. The compressor works on the guitar itself, between the noise gate
 and the preamp. The others follow the cabinet, in this order, before the master volume:
 
-- **Compressor:** evens out the level, and so also how much the preamp distorts. Whatever is louder than Threshold is turned down,
-  more so with a higher Ratio. Attack and Release set how fast. Make-up brings the level
-  back up, or drives the preamp harder. The more gain you use, the less you hear of it,
-  because distortion compresses as well.
+- **Compressor:** evens out the level, and so also how much the preamp distorts. Whatever
+  is louder than Threshold is turned down, more so with a higher Ratio. Attack and Release
+  set how fast. Make-up brings the level back up, or drives the preamp harder. The more
+  gain you use, the less you hear of it, because distortion compresses as well.
 - **Tremolo / vibrato:** moves the level (tremolo) or the pitch (vibrato) up and down.
   Vibrato delays the sound by up to 4 ms on average, less at fast rates or small depths.
 - **Chorus:** adds a copy that drifts in pitch. Mix goes from the plain sound (0) to only
@@ -171,8 +172,8 @@ and the preamp. The others follow the cabinet, in this order, before the master 
   you play hard. Decay is the time in seconds until it has died away.
 - **Room reverb:** from a small to a large room. Damping makes the reverb darker.
 
-ampie works in mono, and sends the same signal to both outputs. A chorus and a reverb
-would sound wider in stereo, but that is not implemented.
+The chorus and the two reverbs are in stereo. Without them, both outputs get the same
+signal. An output with only one channel gets the mix of both sides.
 
 Bypass passes the guitar through without the effects as well.
 

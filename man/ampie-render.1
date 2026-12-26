@@ -17,7 +17,8 @@ processes a recording with the same signal processing as
 It needs no audio server.
 .PP
 Only the first channel is used.
-The output is a mono 24\-bit WAV file with the sample rate and length of the input.
+The output is a 24\-bit WAV file with the sample rate and length of the input.
+It is stereo if the preset uses the chorus or a reverb, and otherwise mono.
 An existing output file is replaced, but not if it is also one of the files to be read.
 .SH OPTIONS
 .TP

@@ -18,7 +18,7 @@ a plugin.
 
 ## The signal chain
 
-`AmpChain` (`dsp/amp_chain.hpp`) runs these in order, in mono:
+`AmpChain` (`dsp/amp_chain.hpp`) runs these in order, in mono up to the chorus:
 
 1. Input gain and DC blocker
 2. `NoiseGate`
@@ -62,8 +62,16 @@ pushes the start of a note harder than the rest.
 interpolation inside the loops is linear, which can only lower it, and the feedback gain
 is calculated from the decay time and is always below 1.
 
-**Mono.** The chain has one input and one output. A chorus and a reverb would gain from a
-stereo output, but that would change everything after them, and is not done.
+**Stereo.** The guitar is mono, and so is everything up to the tremolo. The chorus and the
+reverbs keep the sides of what they are given, and add a different copy or reverb to each,
+made from the average of both. As long as these three are off, left and right are the same,
+bit for bit. The limiter turns both sides down together, so that a loud sound does not move
+to one side.
+
+An output device with one channel gets the average of the sides, which the chain makes when
+`ParamBank::setMonoOutput()` says so. `AudioEngine` sets that when it connects the outputs.
+Like bypass and mute it is not a setting, so it is not saved. `ampie-render` writes a stereo
+file if one of the three is on.
 
 **Oversampling** uses IIR half-band filters. Linear-phase filters would be more usual,
 but delay the signal by tens of samples, which matters when playing live. The effects are
