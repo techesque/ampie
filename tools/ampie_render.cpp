@@ -8,6 +8,7 @@
 
 #include <sndfile.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
@@ -26,8 +27,9 @@ constexpr const char* kUsage =
     "Usage: ampie-render in.wav out.wav [--preset p.json] [--ir cab.wav]\n"
     "\n"
     "Processes a guitar recording with the same DSP as the ampie application.\n"
-    "Only the first channel is used. The output is a mono 24-bit WAV file at the\n"
-    "input's sample rate and length.\n"
+    "Only the first channel is used. The output is a 24-bit WAV file at the input's\n"
+    "sample rate and length. It is stereo if the preset uses the chorus or a reverb,\n"
+    "and otherwise mono.\n"
     "\n"
     "  --preset FILE  settings to use (default: built-in defaults)\n"
     "  --ir FILE      cabinet impulse response; overrides the preset's cabinet\n"
@@ -95,7 +97,6 @@ void render(const Options& options)
     ampie::AmpChain chain;
     chain.prepare(inInfo.samplerate);
     chain.params().apply(preset.settings);
-    chain.params().setMonoOutput(true);
     if (!irPath.empty() && preset.settings.cabEnabled)
         chain.publishIr(ampie::loadIr(irPath, inInfo.samplerate));
 
@@ -106,7 +107,10 @@ void render(const Options& options)
 
     SF_INFO outInfo{};
     outInfo.samplerate = inInfo.samplerate;
-    outInfo.channels = 1;
+    const bool stereo = std::any_of(ampie::kParams.begin(), ampie::kParams.end(), [&](const ampie::ParamInfo& info) {
+        return ampie::isStereoEffect(info.id) && chain.params().isOn(info.id);
+    });
+    outInfo.channels = stereo ? 2 : 1;
     outInfo.format = SF_FORMAT_WAV | SF_FORMAT_PCM_24;
     SoundFile out(sf_open(options.output.c_str(), SFM_WRITE, &outInfo), sf_close);
     if (!out)
@@ -115,15 +119,24 @@ void render(const Options& options)
     constexpr sf_count_t kBlock = 1024;
     const auto channels = static_cast<std::size_t>(inInfo.channels);
     std::vector<float> frames(static_cast<std::size_t>(kBlock) * channels);
-    std::vector<float> mono(static_cast<std::size_t>(kBlock));
-    std::vector<float> right(mono.size());  // the same
+    std::vector<float> left(static_cast<std::size_t>(kBlock));
+    std::vector<float> right(left.size());
+    std::vector<float> result(stereo ? 2 * left.size() : left.size());
     sf_count_t got = 0;
     while ((got = sf_readf_float(in.get(), frames.data(), kBlock)) > 0) {
         const auto count = static_cast<std::size_t>(got);
         for (std::size_t i = 0; i < count; ++i)
-            mono[i] = frames[i * channels];
-        chain.process(mono.data(), mono.data(), right.data(), count);
-        if (sf_writef_float(out.get(), mono.data(), got) != got)
+            left[i] = frames[i * channels];
+        chain.process(left.data(), left.data(), right.data(), count);
+        for (std::size_t i = 0; i < count; ++i) {
+            if (stereo) {
+                result[2 * i] = left[i];
+                result[2 * i + 1] = right[i];
+            } else {
+                result[i] = left[i];  // both sides are the same
+            }
+        }
+        if (sf_writef_float(out.get(), result.data(), got) != got)
             throw std::runtime_error("cannot write \"" + options.output.string() + "\": " + sf_strerror(out.get()));
     }
     if (sf_error(in.get()) != SF_ERR_NO_ERROR)

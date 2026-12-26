@@ -45,16 +45,16 @@ void writeWav(const std::filesystem::path& path, const std::vector<float>& sampl
     sf_close(file);
 }
 
-std::vector<float> readWav(const std::filesystem::path& path)
+std::vector<float> readWav(const std::filesystem::path& path, int channels = 1)
 {
     SF_INFO info{};
     SNDFILE* file = sf_open(path.c_str(), SFM_READ, &info);
     CHECK(file != nullptr);
     if (!file)
         return {};
-    CHECK(info.samplerate == 44100 && info.channels == 1);
+    CHECK(info.samplerate == 44100 && info.channels == channels);
     CHECK(info.format == (SF_FORMAT_WAV | SF_FORMAT_PCM_24));
-    std::vector<float> samples(static_cast<std::size_t>(info.frames));
+    std::vector<float> samples(static_cast<std::size_t>(info.frames * info.channels));
     sf_readf_float(file, samples.data(), info.frames);
     sf_close(file);
     return samples;
@@ -101,15 +101,22 @@ TEST_CASE(render_tool)
         chain.params().apply(settings);
         if (ir)
             chain.publishIr(loadIr(dir / "cab.wav", 44100.0));
-        std::vector<float> out(in.size());
+        std::vector<float> left(in.size());
         std::vector<float> right(in.size());
-        chain.process(in.data(), out.data(), right.data(), in.size());
-        return out;
+        chain.process(in.data(), left.data(), right.data(), in.size());
+        if (!settings[ParamId::roomOn])
+            return left;
+        std::vector<float> both;  // as in a stereo file
+        for (std::size_t i = 0; i < in.size(); ++i) {
+            both.push_back(left[i]);
+            both.push_back(right[i]);
+        }
+        return both;
     };
-    const auto matches = [&](const std::string& arguments, const std::vector<float>& reference) {
+    const auto matches = [&](const std::string& arguments, const std::vector<float>& reference, int channels = 1) {
         std::filesystem::remove(dir / "out.wav");
         CHECK(render(arguments) == 0);
-        const auto out = readWav(dir / "out.wav");
+        const auto out = readWav(dir / "out.wav", channels);
         CHECK(out.size() == reference.size());
         double worst = 0.0;
         for (std::size_t i = 0; i < std::min(out.size(), reference.size()); ++i)
@@ -126,6 +133,14 @@ TEST_CASE(render_tool)
     matches(files + " --preset " + quote(dir / "p.json") + " --ir " + quote(dir / "cab.wav"), withIr);
     matches(files + " --preset " + quote(dir / "with-ir.json"), withIr);
     matches(quote(dir / "stereo.wav") + " " + quote(dir / "out.wav") + " --preset " + quote(dir / "p.json"), plain);
+    preset.irPath.clear();
+    preset.settings[ParamId::roomOn] = 1.0f;
+    savePreset(preset, dir / "room.json");
+    matches(files + " --preset " + quote(dir / "room.json"), expected(preset.settings, false), 2);
+    preset.settings[ParamId::roomOn] = 0.0f;
+    preset.settings[ParamId::tremOn] = 1.0f;  // an effect, but not a stereo one
+    savePreset(preset, dir / "tremolo.json");
+    matches(files + " --preset " + quote(dir / "tremolo.json"), expected(preset.settings, false));
     for (const char* name : {"clean", "crunch", "lead"}) {
         const auto path = std::filesystem::path(presetDir) / (std::string(name) + ".json");
         matches(files + " --preset " + quote(path), expected(loadPreset(path).settings, false));
