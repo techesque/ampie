@@ -5,7 +5,8 @@ test_support = static_library('test-support', 'check.cpp', include_directories: 
 test_deps = [ampie_dsp_dep, declare_dependency(link_with: test_support), threads_dep]
 
 ampie_tests = executable('ampie-tests',
-  'main.cpp', 'test_cabinet.cpp', 'test_chain.cpp', 'test_modules.cpp', 'test_preset.cpp',
+  'main.cpp', 'test_cabinet.cpp', 'test_chain.cpp', 'test_effects.cpp',
+  'test_modules.cpp', 'test_preset.cpp',
   dependencies: test_deps)
 
 foreach name : [
@@ -16,6 +17,9 @@ foreach name : [
   'usable_default_level',
   'halfband_filters', 'aliasing', 'tone_controls', 'presence_control',
   'noise_gate', 'limiter',
+  'delay_line', 'effects_silence', 'effects_switched_off', 'effects_extreme_settings',
+  'effects_stay_stable', 'effects_block_sizes', 'effects_switching', 'effects_smooth_controls',
+  'effects_reset', 'compressor',
   'ir_convolution', 'ir_preparation', 'ir_files', 'cabinet_switching',
   'ir_handover_threads',
   'preset_round_trip', 'preset_rejects_malformed', 'preset_ir_file', 'param_bank',
