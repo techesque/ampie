@@ -248,12 +248,14 @@ TEST_CASE(limiter)
         spikes[i] = i % 2 ? 1e6f : -30.0f;
     CHECK(peak(run(limiter, spikes)) <= SafetyLimiter::kCeiling);
 
-    // Both sides are turned down together, so that the balance stays.
-    SafetyLimiter both;
-    both.prepare(48000.0);
-    auto left = sine(100.0, 2.0, 4800);
-    auto right = sine(100.0, 0.5, 4800);
-    both.process(left.data(), right.data(), left.size());
-    CHECK(peak(left) <= SafetyLimiter::kCeiling);
-    CHECK(std::fabs(peak(left, 2400) / peak(right, 2400) - 4.0) < 1e-3);
+    // Both sides are turned down together, whichever is louder, so that the balance stays.
+    for (const bool louderLeft : {true, false}) {
+        SafetyLimiter both;
+        both.prepare(48000.0);
+        auto loud = sine(100.0, 2.0, 4800);
+        auto soft = sine(100.0, 0.5, 4800);
+        both.process((louderLeft ? loud : soft).data(), (louderLeft ? soft : loud).data(), loud.size());
+        CHECK(peak(loud) <= SafetyLimiter::kCeiling);
+        CHECK(std::fabs(peak(loud, 2400) / peak(soft, 2400) - 4.0) < 1e-3);
+    }
 }
