@@ -17,7 +17,8 @@
   color: @text;
 }
 
-/* Smaller than the system's, so that everything fits into 900 by 500 */
+/* Smaller than the system's, so that the amplifier fits into 900 by 500, and with all
+   the effects into 960 by 760 */
 .ampie button,
 .ampie dropdown > button {
   min-height: 28px;

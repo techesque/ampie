@@ -5,7 +5,7 @@ ampie turns the signal into the sound of an amplifier and speaker cabinet in rea
 time, played through the same interface or another sound card. It is a standalone
 program written in C++20 with a GTK 4 interface, for PipeWire or a JACK server.
 
-![The ampie window, with knobs, level meters and the preset list](docs/screenshot.png)
+![The ampie window, with the amplifier's knobs, a section for each effect, level meters and the preset list](docs/screenshot.png)
 
 *Taken with simulated audio devices, so the latency shown is not a real result.*
 
@@ -14,8 +14,10 @@ program written in C++20 with a GTK 4 interface, for PipeWire or a JACK server.
 - **Three voicings:** Clean, Crunch and Lead, which differ in gain structure and
   filtering, not just in the amount of gain
 - **A complete signal chain:** input gain, noise gate, three-stage preamp, tone
-  controls, power amp with presence, cabinet, master volume and a safety limiter.
+  controls, power amp with presence, cabinet, effects, master volume and a safety limiter.
   The distortion stages run at four times the sample rate to reduce aliasing
+- **Effects:** a compressor, tremolo or vibrato, a chorus, a spring reverb and a room
+  reverb, each with its own switch. All are off until you switch them on
 - **Cabinets:** a simple built-in one, or your own impulse responses (IRs) from WAV
   files, without added latency
 - **Presets:** save, load and delete your own, next to three built-in ones. The last
@@ -24,7 +26,7 @@ program written in C++20 with a GTK 4 interface, for PipeWire or a JACK server.
   samples, and reconnecting after a device or the server went away
 - **Feedback on what is going on:** level meters, reported latency, DSP load and
   dropouts, and messages that explain problems
-- **Keyboard control** of every knob, with labels for screen readers
+- **Keyboard control** of every knob, slider and switch, with labels for screen readers
 - **Safe by default:** it always starts muted
 
 ## Status
@@ -39,7 +41,7 @@ Reports are welcome.
 
 These are ideas, not promises. None of them has been started:
 
-- Effects pedals, such as overdrive, delay and reverb
+- A delay effect (not started)
 - A tuner
 - Recording
 - Neural amp models
@@ -146,7 +148,32 @@ feed back.
 
 Drag a knob up or down, or scroll over it. Hold Shift for fine steps, and
 double-click to reset. With the keyboard, use Tab to reach a knob, then the arrow
-keys, Page Up and Page Down, Home and End, and Delete to reset.
+keys, Page Up and Page Down, Home and End, and Delete to reset. The sliders of the
+compressor take the same keys.
+
+If the window is too small to show everything, scroll down to the effects.
+
+### Effects
+
+Each effect has a section of its own below the amplifier. Its controls are greyed out
+until you switch it on. The signal goes through them in this order, after the cabinet and
+before the master volume:
+
+- **Compressor:** evens out the level. Whatever is louder than Threshold is turned down,
+  more so with a higher Ratio. Attack and Release set how fast. Make-up brings the level
+  back up.
+- **Tremolo / vibrato:** moves the level (tremolo) or the pitch (vibrato) up and down.
+  Vibrato delays the sound by up to 4 ms on average, less at fast rates or small depths.
+- **Chorus:** adds a copy that drifts in pitch. Mix goes from the plain sound (0) to only
+  the copy (10).
+- **Spring reverb:** the reverb of the springs in a guitar amplifier, which splashes when
+  you play hard. Decay is the time in seconds until it has died away.
+- **Room reverb:** from a small to a large room. Damping makes the reverb darker.
+
+ampie works in mono, and sends the same signal to both outputs. A chorus and a reverb
+would sound wider in stereo, but that is not implemented.
+
+Bypass passes the guitar through without the effects as well.
 
 ### Presets
 
@@ -162,6 +189,9 @@ Your presets are JSON files in `~/.config/ampie/presets/` (or under
 they are listed when you return to the window. A relative IR path in a preset
 starts at the folder the preset is in, so a preset and its IR can be shared
 together.
+
+A preset that uses an effect cannot be opened with versions of ampie from before there
+were effects. Presets without effects still can.
 
 The current sound, devices, buffer size and bypass are kept in
 `~/.config/ampie/session.json` and restored at the next start.

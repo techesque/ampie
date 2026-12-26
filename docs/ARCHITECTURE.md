@@ -27,18 +27,45 @@ a plugin.
 4. `ToneStack`: bass, mid, treble
 5. `PowerAmp`: gentle saturation, also oversampled, and presence
 6. `Cabinet`: off, built-in, or an impulse response (IR)
-7. Master volume, bypass, `SafetyLimiter`, mute
+7. The effects, each of which can be switched off:
+   1. `Compressor`: feed-forward, with a soft knee and no look-ahead
+   2. `TremoloVibrato`: a slow oscillator that moves the level or a short delay
+   3. `Chorus`: a modulated delay, mixed with the dry signal
+   4. `SpringReverb`: chains of all-pass filters in two feedback loops
+   5. `RoomReverb`: a feedback delay network with eight lines
+8. Master volume, bypass, `SafetyLimiter`, mute
 
-Bypass replaces everything up to the master volume by the dry input, but the limiter and
-mute still apply. The voicings are tables of numbers in `dsp/voicing.cpp`, not separate
-code.
+Bypass replaces everything up to the master volume by the dry input, and so also the
+effects, but the limiter and mute still apply. The voicings are tables of numbers in
+`dsp/voicing.cpp`, not separate code.
 
 **Independence from the block size.** Controls are read every `kTickSamples` samples,
 counted across calls and not from the start of each block. Any block size therefore gives
 the same output.
 
+**Effects that are off** leave the signal alone, bit for bit, and cost next to nothing.
+Switching fades between the two (`EffectSwitch` in `dsp/effect_parts.hpp`). Once an effect
+has faded out it clears its state, so a reverb tail is cut short and does not come back
+later. Long delay lines are cleared by forgetting how much was written (`DelayLine`),
+because overwriting them would hold up the audio thread.
+
+**The spring reverb** follows published descriptions of how springs carry sound, which are
+named in `dsp/spring_reverb.hpp`. The all-pass filters delay high notes more than low ones,
+which turns every echo into a chirp. The drive in front of them saturates softly, and
+pushes the start of a note harder than the rest.
+
+**Stability of the reverbs.** The all-pass filters and the mixing matrix keep the energy,
+interpolation inside the loops is linear, which can only lower it, and the feedback gain
+is calculated from the decay time and is always below 1.
+
+**Mono.** The chain has one input and one output. A chorus and a reverb would gain from a
+stereo output, but that would change everything after them, and is not done.
+
 **Oversampling** uses IIR half-band filters. Linear-phase filters would be more usual,
-but delay the signal by tens of samples, which matters when playing live.
+but delay the signal by tens of samples, which matters when playing live. The effects are
+not oversampled: only the drive of the spring reverb is non-linear in a way that adds
+harmonics, and it sits between low-pass filters at about 4 kHz, so that what folds back is
+about 100 dB below the signal. The test `spring_reverb_aliasing` measures it.
 
 **Convolution** with the IR is done directly, one sample at a time. At 43 ms this is
 affordable, adds no latency, and costs the same for every block; an FFT would be cheaper
@@ -47,10 +74,11 @@ on average but uneven. An AVX2 version is chosen automatically on x86-64 with GC
 **Voicing changes** fade the amplifier out, switch, let the filters settle, and fade back
 in. Other controls are smoothed. Changing the cabinet crossfades.
 
-**Faults.** Input that is not finite is replaced by silence. If NaN or infinity still
-turns up after the cabinet, that part of the block is silenced, all filters are cleared,
-and the sound fades back in. This is why the code is not compiled with `-ffast-math`,
-which would remove the checks.
+**Faults.** Input that is not finite is replaced by silence. If NaN or infinity still turns
+up after the cabinet or after the effects, that part of the block is silenced, all filters
+and effects are cleared, and the sound fades back in. Each effect also limits its input to
+60 dB above full scale, so that nothing finite can overflow in it. This is why the code is
+not compiled with `-ffast-math`, which would remove the checks.
 
 ## Threads
 
@@ -94,8 +122,13 @@ silent.
 a second, the status every third time. It never assumes that a request has worked, but
 shows what the status says.
 
-`ui/` keeps logic that needs no display apart (`knob_model`, `meter_ballistics`,
-`display_text`, `preset_library`, `session`), so that it can be tested by itself.
+`ui/` keeps logic that needs no display apart (`knob_model`, `slider_model`,
+`meter_ballistics`, `display_text`, `preset_library`, `session`), so that it can be tested
+by itself.
+
+Each effect is an `EffectSection`, built from an entry in `effectSpecs()` that says which of
+its controls are knobs and which are sliders. Everything fits into the window at its usual
+size. If it is smaller, the amplifier and the effects scroll together.
 
 **Presets and the session.** `PresetLibrary` lists the files in the preset folder together
 with the starter presets, which are built in as resources. The session is restored in the
@@ -137,19 +170,37 @@ nothing of the user's is read or changed. Any warning from GTK fails the window 
 `tests/test_allocations.cpp` replaces the C allocator to prove that processing does not
 use it.
 
-Not covered by any test: real devices, a plain JACK server, and how it sounds.
+The effects are tested one by one in `tests/test_effects.cpp`: silence, extreme settings at
+every kind of sample rate, block sizes, clicks when switching or turning controls, and
+whether each does what its controls say, such as the rate of the tremolo or the decay time
+of the reverbs. `tests/test_chain.cpp` tests them as part of the amplifier.
+`effects_off_change_nothing` compares the chain with one put together without effects.
+
+Not covered by any test: real devices, a plain JACK server, and how it sounds. That applies
+to the effects in particular: that a chorus is at the right rate does not mean that it
+sounds good.
 
 ## Adding an effect
 
 1. Write it in `dsp/` as a class with `prepare()`, `reset()` and a `process()` that is
-   `noexcept` and follows the rules for the audio thread, like `NoiseGate`.
+   `noexcept` and follows the rules for the audio thread, like `Chorus`. Use `EffectSwitch`
+   to switch it, and return at once while it is idle, so that it does not change the sound
+   when it is off.
 2. Give its controls an entry in `ParamId` and `kParams` (`dsp/params.hpp`), and change
-   `kParamCount`. Presets then store them, and `ampie-live` accepts them.
-3. Call it in `AmpChain`: `prepare()`, `tick()`, `processChunk()` and `recoverFromFault()`.
-4. Add the knobs in `ui/main_window.cpp`.
-5. Add tests. The existing ones for silence, extreme settings, block sizes and allocations
-   then cover it as part of the chain.
+   `kParamCount`. Its switch is a control too, of the kind `onOff`, and off by default.
+   Presets then store them, and `ampie-live` accepts them.
+3. Call it in `AmpChain`: `prepare()`, `setEffectControls()` (which `tick()` calls),
+   `processChunk()` and `recoverFromFault()`.
+4. Raise the version of the preset files in `dsp/preset.cpp`, as described below.
+5. Add an entry to `effectSpecs()` in `ui/main_window.cpp`, and check that everything still
+   fits into the window.
+6. Add tests: to `forEachEffect()` in `tests/test_effects.cpp`, which covers what all effects
+   have in common, and for what only this one does. Add its switch to `kSwitches` in
+   `tests/test_chain.cpp`.
+7. Update the lists of controls in `docs/PRESET_FORMAT.md` and `man/ampie-live.1`.
 
-Presets saved by the new version are rejected by older ones, because they contain unknown
-keys. Older presets still load, with the default for the new control, so choose a default
-that leaves the sound as it was.
+Older versions of ampie reject presets with keys that they do not know. `presetToJson()`
+therefore writes the lowest version that can hold the preset: 1 if every effect is at its
+defaults, otherwise 2. New controls need version 3, written only if one of them is used.
+Older presets still load, with the default for the new control, so choose a default that
+leaves the sound as it was.
