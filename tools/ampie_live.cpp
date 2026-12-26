@@ -49,6 +49,8 @@ constexpr const char* kCommands =
     "  bypass on|off         pass the guitar through unprocessed\n"
     "  voicing NAME          clean, crunch or lead\n"
     "  CONTROL VALUE         set a control, for example: gain 6.5\n"
+    "  EFFECT_on on|off      switch an effect on or off, for example: chorus_on on\n"
+    "  trem_mode NAME        tremolo or vibrato\n"
     "  cab on|off            speaker cabinet\n"
     "  ir FILE|none          load a cabinet impulse response, or go back to the built-in one\n"
     "  list                  list the audio devices\n"
@@ -87,6 +89,38 @@ bool parseSwitch(std::string_view text)
     if (text != "on" && text != "off")
         throw UsageError("expected \"on\" or \"off\"");
     return text == "on";
+}
+
+/// The value of a control. Switches and the mode have names for 0 and 1, and also
+/// take the numbers, as in preset files.
+float parseControl(const ampie::ParamInfo& info, std::string_view text)
+{
+    if (info.kind != ampie::ParamKind::number && (text == "0" || text == "1"))
+        return text == "1" ? 1.0f : 0.0f;
+    if (info.kind == ampie::ParamKind::onOff)
+        return parseSwitch(text) ? 1.0f : 0.0f;
+    if (info.id == ampie::ParamId::tremMode) {
+        if (text != "tremolo" && text != "vibrato")
+            throw UsageError("expected \"tremolo\" or \"vibrato\"");
+        return text == "vibrato" ? 1.0f : 0.0f;
+    }
+    const auto number = parseNumber<float>(text);
+    if (!(number >= info.min && number <= info.max))
+        throw UsageError(std::string(info.key) + " is out of range");
+    return number;
+}
+
+/// As parseControl() accepts it.
+std::string controlText(const ampie::ParamInfo& info, float value)
+{
+    if (info.kind == ampie::ParamKind::onOff)
+        return value >= 0.5f ? "on" : "off";
+    if (info.id == ampie::ParamId::tremMode)
+        return value >= 0.5f ? "vibrato" : "tremolo";
+    char text[80];
+    std::snprintf(text, sizeof text, "%6.1f %-2s  (%g to %g)", static_cast<double>(value), std::string(info.unit).c_str(),
+                  static_cast<double>(info.min), static_cast<double>(info.max));
+    return text;
 }
 
 struct Options {
@@ -186,9 +220,7 @@ void printStatus(AudioEngine& engine)
                 params.cabEnabled() ? "on" : "off",
                 status.irPath.empty() ? "built-in" : status.irPath.filename().c_str());
     for (const auto& info : ampie::kParams)
-        std::printf("  %-9s %6.1f %-2s  (%g to %g)\n", std::string(info.key).c_str(),
-                    static_cast<double>(params.get(info.id)), std::string(info.unit).c_str(),
-                    static_cast<double>(info.min), static_cast<double>(info.max));
+        std::printf("  %-14s %s\n", std::string(info.key).c_str(), controlText(info, params.get(info.id)).c_str());
     printAudioState(status);
 }
 
@@ -284,10 +316,7 @@ bool execute(AudioEngine& engine, std::string_view line)
                                        [&](const ampie::ParamInfo& p) { return p.key == command; });
         if (info == ampie::kParams.end())
             throw UsageError("unknown command \"" + std::string(command) + "\"; type \"help\" for a list");
-        const auto number = parseNumber<float>(value);
-        if (!(number >= info->min && number <= info->max))
-            throw UsageError(std::string(command) + " is out of range");
-        params.set(info->id, number);
+        params.set(info->id, parseControl(*info, value));
     }
     return true;
 }

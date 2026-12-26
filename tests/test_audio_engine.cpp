@@ -179,6 +179,20 @@ void testEngine(const std::filesystem::path& runtimeDir, const std::filesystem::
     CHECK(live("--list | grep -q 'Test Guitar, input 1 (FL)'") == 0);
     CHECK(live("printf 'unmute\\ngain 7.5\\nvoicing lead\\nstatus\\nquit\\n' | '" + livePath +
                "' --buffer 128 | grep -q 'Sound on, voicing lead'") == 0);
+    // `commands` are typed in, and the output has to contain a line that matches.
+    const auto answers = [&](const std::string& commands, const std::string& pattern) {
+        const std::string line = "printf '" + commands + "\\nstatus\\nquit\\n' | '" + livePath + "' | grep -Eq '" +
+                                 pattern + "'";
+        CHECK_MSG(live(line) == 0, commands + ": " + pattern);
+    };
+    answers("chorus_on on\\ncomp_on 1", "^  chorus_on +on$");
+    answers("chorus_on on\\nchorus_on off", "^  chorus_on +off$");
+    answers("comp_on 1", "^  comp_on +on$");
+    answers("trem_mode vibrato", "^  trem_mode +vibrato$");
+    answers("room_decay 2.5", "^  room_decay +2\\.5 s ");
+    answers("comp_ratio 99", "comp_ratio is out of range");
+    answers("spring_on maybe", "expected \"on\" or \"off\"");
+    answers("trem_mode phaser", "expected \"tremolo\" or \"vibrato\"");
     CHECK(live("--buffer 100 2>/dev/null") != 0);
     CHECK(live("--input 99 </dev/null >/dev/null 2>&1") != 0);
 }
