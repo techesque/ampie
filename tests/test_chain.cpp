@@ -503,6 +503,34 @@ TEST_CASE(effects_are_heard)
     }
 }
 
+TEST_CASE(compressor_position)
+{
+    // Before the preamp: turning down a loud note there makes it distort less. After
+    // the distortion, it would only be quieter.
+    const auto distortion = [](bool compress) {
+        AmpChain chain;
+        chain.prepare(48000.0);
+        chain.params().set(ParamId::compOn, compress ? 1.0f : 0.0f);
+        chain.params().set(ParamId::compThreshold, -60.0f);
+        chain.params().set(ParamId::compRatio, 20.0f);
+        chain.params().set(ParamId::compMakeup, 0.0f);
+        const auto out = process(chain, sine(220.0, 0.3, 48000));
+        double harmonics = 0.0;
+        for (int h = 2; h < 20; ++h)
+            harmonics += std::pow(amplitudeAt(out, 220.0 * h, 24000), 2);
+        return std::sqrt(harmonics) / amplitudeAt(out, 220.0, 24000);
+    };
+    std::printf("  distortion %.3f, compressed %.3f\n", distortion(false), distortion(true));
+    CHECK(distortion(true) < 0.3 * distortion(false));
+
+    // After the gate: make-up gain does not open it.
+    AmpChain chain;
+    chain.prepare(48000.0);
+    chain.params().set(ParamId::compOn, 1.0f);
+    chain.params().set(ParamId::compMakeup, 24.0f);
+    CHECK(peak(process(chain, sine(100.0, dbToGain(-75.0f), 48000))) == 0.0);
+}
+
 TEST_CASE(voicings_differ)
 {
     // Harmonic distortion of the same note must rise from Clean to Lead, and the

@@ -19,7 +19,7 @@ public:
 
     struct Controls {
         bool on = false;
-        float thresholdDb = -20.0f;
+        float thresholdDb = -25.0f;
         float ratio = 4.0f;
         float attackMs = 10.0f;
         float releaseMs = 150.0f;

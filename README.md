@@ -156,12 +156,13 @@ If the window is too small to show everything, scroll down to the effects.
 ### Effects
 
 Each effect has a section of its own below the amplifier. Its controls are greyed out
-until you switch it on. The signal goes through them in this order, after the cabinet and
-before the master volume:
+until you switch it on. The compressor works on the guitar itself, between the noise gate
+and the preamp. The others follow the cabinet, in this order, before the master volume:
 
-- **Compressor:** evens out the level. Whatever is louder than Threshold is turned down,
+- **Compressor:** evens out the level, and so also how much the preamp distorts. Whatever is louder than Threshold is turned down,
   more so with a higher Ratio. Attack and Release set how fast. Make-up brings the level
-  back up.
+  back up, or drives the preamp harder. The more gain you use, the less you hear of it,
+  because distortion compresses as well.
 - **Tremolo / vibrato:** moves the level (tremolo) or the pitch (vibrato) up and down.
   Vibrato delays the sound by up to 4 ms on average, less at fast rates or small depths.
 - **Chorus:** adds a copy that drifts in pitch. Mix goes from the plain sound (0) to only

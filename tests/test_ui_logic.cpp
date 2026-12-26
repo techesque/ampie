@@ -70,7 +70,7 @@ TEST_CASE(slider_positions)
 {
     // A threshold in dB is spread evenly.
     SliderModel threshold(paramInfo(ParamId::compThreshold));
-    CHECK(near(threshold.value(), -20.0) && near(threshold.position(), 2.0 / 3.0));
+    CHECK(near(threshold.value(), -25.0) && near(threshold.position(), 35.0 / 60.0));
     threshold.setPosition(0.5);
     CHECK(near(threshold.value(), -30.0) && near(threshold.position(), 0.5));
     threshold.step(1.0, false);

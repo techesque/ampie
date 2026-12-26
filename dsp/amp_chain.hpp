@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 James Rudge
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The complete amplifier: input gain, gate, preamp, tone, power amp, cabinet,
-// effects, master and limiter. Mono in, mono out.
+// The complete amplifier: input gain, gate, compressor, preamp, tone, power amp,
+// cabinet, the other effects, master and limiter. Mono in, mono out.
 #pragma once
 
 #include "dsp/cabinet.hpp"
@@ -63,11 +63,11 @@ private:
     LinearRamp inputGain_;
     OnePole dcBlocker_;
     NoiseGate gate_;
+    Compressor compressor_;
     Preamp preamp_;
     ToneStack tone_;
     PowerAmp power_;
     Cabinet cabinet_;
-    Compressor compressor_;
     TremoloVibrato tremolo_;
     Chorus chorus_;
     SpringReverb spring_;

@@ -40,11 +40,11 @@ void AmpChain::prepare(double sampleRate)
     dcBlocker_.setFrequency(10.0, sampleRate);
     dcBlocker_.reset();
     gate_.prepare(sampleRate);
+    compressor_.prepare(sampleRate);
     preamp_.prepare(sampleRate);
     tone_.prepare(sampleRate);
     power_.prepare(sampleRate);
     cabinet_.prepare(sampleRate);
-    compressor_.prepare(sampleRate);
     tremolo_.prepare(sampleRate);
     chorus_.prepare(sampleRate);
     spring_.prepare(sampleRate);
@@ -174,6 +174,7 @@ void AmpChain::processChunk(const float* in, float* out, std::size_t n) noexcept
     }
 
     gate_.process(wet, n);
+    compressor_.process(wet, n);  // after the gate, so that it cannot lift hum over the threshold
     preamp_.process(wet, n);
     tone_.process(wet, n);
     power_.process(wet, n);
@@ -183,7 +184,6 @@ void AmpChain::processChunk(const float* in, float* out, std::size_t n) noexcept
     silenceFaults(wet, n);
 
     // Each of these leaves the signal alone while it is switched off.
-    compressor_.process(wet, n);
     tremolo_.process(wet, n);
     chorus_.process(wet, n);
     spring_.process(wet, n);
@@ -216,11 +216,11 @@ void AmpChain::recoverFromFault() noexcept
 {
     dcBlocker_.reset();
     gate_.reset();
+    compressor_.reset();
     preamp_.reset();
     tone_.reset();
     power_.reset();
     cabinet_.reset();
-    compressor_.reset();
     tremolo_.reset();
     chorus_.reset();
     spring_.reset();

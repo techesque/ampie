@@ -16,7 +16,7 @@ namespace ampie {
 enum class ParamId : std::size_t {
     // The amplifier
     input, gate, gain, bass, mid, treble, presence, master,
-    // The effects, in the order of the signal
+    // The effects. The compressor comes before the preamp, the others after the cabinet
     compOn, compThreshold, compRatio, compAttack, compRelease, compMakeup,
     tremOn, tremMode, tremRate, tremDepth,
     chorusOn, chorusRate, chorusDepth, chorusMix,
@@ -61,7 +61,7 @@ inline constexpr std::array<ParamInfo, kParamCount> kParams{{
     {ParamId::master, "master", "Master", "dB", -60.0f, 6.0f, -6.0f},  // minimum means silent
 
     {ParamId::compOn, "comp_on", "Compressor", "", 0.0f, 1.0f, 0.0f, ParamKind::onOff},
-    {ParamId::compThreshold, "comp_threshold", "Threshold", "dB", -60.0f, 0.0f, -20.0f},
+    {ParamId::compThreshold, "comp_threshold", "Threshold", "dB", -60.0f, 0.0f, -25.0f},
     {ParamId::compRatio, "comp_ratio", "Ratio", ":1", 1.0f, 20.0f, 4.0f},
     {ParamId::compAttack, "comp_attack", "Attack", "ms", 0.5f, 100.0f, 10.0f},
     {ParamId::compRelease, "comp_release", "Release", "ms", 10.0f, 1000.0f, 150.0f},

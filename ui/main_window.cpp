@@ -34,7 +34,8 @@ constexpr std::array<ParamId, kAmpParamCount> kKnobOrder{
 
 constexpr std::array<const char*, kVoicingCount> kVoicingNames{"Clean", "Crunch", "Lead"};
 
-/// In the order of the signal. A threshold and times are shown as sliders, because
+/// In the order of the signal, although the compressor works before the preamp and the
+/// others after the cabinet. A threshold and times are shown as sliders, because
 /// they cover a wide range in which the exact place matters, and are easier to compare
 /// with each other that way. Everything else is a knob, as on the amplifier.
 const std::array<std::vector<EffectSpec>, 2>& effectSpecs()
@@ -42,7 +43,7 @@ const std::array<std::vector<EffectSpec>, 2>& effectSpecs()
     static const std::array<std::vector<EffectSpec>, 2> rows{{
         {
             {.onOff = ParamId::compOn,
-             .tooltip = "Evens out the level: turns down what is louder than the threshold",
+             .tooltip = "Evens out the level before the preamp: turns down what is louder than the threshold",
              .mode = {},
              .sliders = {ParamId::compThreshold, ParamId::compAttack, ParamId::compRelease},
              .knobs = {ParamId::compRatio, ParamId::compMakeup}},

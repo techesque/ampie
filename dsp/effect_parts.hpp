@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James Rudge
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What the effects after the cabinet have in common: switching on and off without
+// What the effects have in common: switching on and off without
 // a click, the balance of dry and wet, and a slow oscillator.
 #pragma once
 

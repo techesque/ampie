@@ -17,7 +17,7 @@ foreach name : [
   'usable_default_level',
   'halfband_filters', 'aliasing', 'tone_controls', 'presence_control',
   'noise_gate', 'limiter',
-  'effects_off_change_nothing', 'effects_at_maximum', 'effects_are_heard',
+  'effects_off_change_nothing', 'effects_at_maximum', 'effects_are_heard', 'compressor_position',
   'delay_line', 'effects_silence', 'effects_switched_off', 'effects_extreme_settings',
   'effects_stay_stable', 'effects_block_sizes', 'effects_switching', 'effects_smooth_controls',
   'effects_reset', 'compressor', 'tremolo', 'vibrato', 'chorus', 'spring_reverb',

@@ -88,7 +88,7 @@ The rest belong to the effects, and need version 2:
 | Key | Unit | Lowest | Highest | Default | |
 |---|---|---|---|---|---|
 | `comp_on` | | 0 | 1 | 0 | switch of the compressor |
-| `comp_threshold` | dB | -60 | 0 | -20 | |
+| `comp_threshold` | dB | -60 | 0 | -25 | |
 | `comp_ratio` | :1 | 1 | 20 | 4 | |
 | `comp_attack` | ms | 0.5 | 100 | 10 | |
 | `comp_release` | ms | 10 | 1000 | 150 | |

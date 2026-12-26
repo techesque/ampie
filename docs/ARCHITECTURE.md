@@ -22,18 +22,18 @@ a plugin.
 
 1. Input gain and DC blocker
 2. `NoiseGate`
-3. `Preamp`: high-pass filter, then three asymmetric soft-clipping stages with filters
+3. `Compressor`: feed-forward, with a soft knee and no look-ahead
+4. `Preamp`: high-pass filter, then three asymmetric soft-clipping stages with filters
    in between, at 4x oversampling
-4. `ToneStack`: bass, mid, treble
-5. `PowerAmp`: gentle saturation, also oversampled, and presence
-6. `Cabinet`: off, built-in, or an impulse response (IR)
-7. The effects, each of which can be switched off:
-   1. `Compressor`: feed-forward, with a soft knee and no look-ahead
-   2. `TremoloVibrato`: a slow oscillator that moves the level or a short delay
-   3. `Chorus`: a modulated delay, mixed with the dry signal
-   4. `SpringReverb`: chains of all-pass filters in two feedback loops
-   5. `RoomReverb`: a feedback delay network with eight lines
-8. Master volume, bypass, `SafetyLimiter`, mute
+5. `ToneStack`: bass, mid, treble
+6. `PowerAmp`: gentle saturation, also oversampled, and presence
+7. `Cabinet`: off, built-in, or an impulse response (IR)
+8. The other effects:
+   1. `TremoloVibrato`: a slow oscillator that moves the level or a short delay
+   2. `Chorus`: a modulated delay, mixed with the dry signal
+   3. `SpringReverb`: chains of all-pass filters in two feedback loops
+   4. `RoomReverb`: a feedback delay network with eight lines
+9. Master volume, bypass, `SafetyLimiter`, mute
 
 Bypass replaces everything up to the master volume by the dry input, and so also the
 effects, but the limiter and mute still apply. The voicings are tables of numbers in
@@ -42,6 +42,10 @@ effects, but the limiter and mute still apply. The voicings are tables of number
 **Independence from the block size.** Controls are read every `kTickSamples` samples,
 counted across calls and not from the start of each block. Any block size therefore gives
 the same output.
+
+**The compressor comes before the preamp**, as a pedal would, where it reacts to how the
+strings are played. After the distortion there would be little left to compress. It follows
+the noise gate, because in front of it the make-up gain would lift hum over the threshold.
 
 **Effects that are off** leave the signal alone, bit for bit, and cost next to nothing.
 Switching fades between the two (`EffectSwitch` in `dsp/effect_parts.hpp`). Once an effect

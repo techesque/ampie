@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 James Rudge
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The effects after the cabinet, each on its own. test_chain.cpp covers them as part
+// The effects, each on its own. test_chain.cpp covers them as part
 // of the amplifier.
 #include "dsp/chorus.hpp"
 #include "dsp/common.hpp"
