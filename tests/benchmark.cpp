@@ -33,7 +33,8 @@ double measure(const std::string& label, Voicing voicing, bool ir, bool moving, 
         return prepareIr(std::move(taps), rate, rate);
     };
     const auto in = test::guitar(0.4, static_cast<std::size_t>(rate) / kBlock * kBlock, rate);
-    float out[kBlock];
+    float left[kBlock];
+    float right[kBlock];
 
     AmpChain chain;
     chain.prepare(rate);
@@ -56,7 +57,7 @@ double measure(const std::string& label, Voicing voicing, bool ir, bool moving, 
                     chain.publishIr(makeIr(static_cast<unsigned>(times.size())));
             }
             const auto start = Clock::now();
-            chain.process(in.data() + i, out, kBlock);
+            chain.process(in.data() + i, left, right, kBlock);
             times.push_back(std::chrono::duration<double>(Clock::now() - start).count());
         }
     }

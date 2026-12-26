@@ -41,9 +41,10 @@ void LiveChain::process(const float* in, float* left, float* right, std::size_t 
     if (in)
         inputPeak_.add(peakOf(in, n));
 
-    // Working in a local buffer allows for missing outputs and for a server
-    // that hands out the same buffer twice.
+    // Working in local buffers allows for missing outputs and for a server that
+    // hands out the same buffer twice.
     float chunk[kChunk];
+    float chunkRight[kChunk];
     for (std::size_t done = 0; done < n;) {
         const std::size_t count = std::min(n - done, kChunk);
         if (in && ready)
@@ -51,11 +52,14 @@ void LiveChain::process(const float* in, float* left, float* right, std::size_t 
         else
             std::fill_n(chunk, count, 0.0f);
         if (ready)
-            chain_.process(chunk, chunk, count);
-        outputPeak_.add(peakOf(chunk, count));
-        for (float* out : {left, right})
-            if (out)
-                std::copy_n(chunk, count, out + done);
+            chain_.process(chunk, chunk, chunkRight, count);
+        else
+            std::fill_n(chunkRight, count, 0.0f);
+        outputPeak_.add(std::max(peakOf(chunk, count), peakOf(chunkRight, count)));
+        if (left)
+            std::copy_n(chunk, count, left + done);
+        if (right)
+            std::copy_n(chunkRight, count, right + done);
         done += count;
     }
     inProcess_.store(false);

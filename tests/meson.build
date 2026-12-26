@@ -17,7 +17,8 @@ foreach name : [
   'usable_default_level',
   'halfband_filters', 'aliasing', 'tone_controls', 'presence_control',
   'noise_gate', 'limiter',
-  'effects_off_change_nothing', 'effects_at_maximum', 'effects_are_heard', 'compressor_position',
+  'effects_off_change_nothing', 'effects_at_maximum', 'effects_are_heard',
+  'compressor_position', 'stereo_output', 'effects_stereo',
   'delay_line', 'effects_silence', 'effects_switched_off', 'effects_extreme_settings',
   'effects_stay_stable', 'effects_block_sizes', 'effects_switching', 'effects_smooth_controls',
   'effects_reset', 'compressor', 'tremolo', 'vibrato', 'chorus', 'spring_reverb',
@@ -48,7 +49,7 @@ ampie_audio_tests = executable('ampie-audio-tests',
 
 foreach name : [
   'live_starts_muted', 'live_missing_buffers', 'live_rate_change', 'live_unsupported_rate',
-  'live_ir_errors', 'live_restart_is_silent', 'live_peak_levels', 'live_threads',
+  'live_ir_errors', 'live_restart_is_silent', 'live_peak_levels', 'live_stereo', 'live_threads',
   'port_names',
 ]
   test(name, ampie_audio_tests, args: name, timeout: 120)

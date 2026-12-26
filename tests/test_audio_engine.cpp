@@ -148,6 +148,21 @@ void testEngine(const std::filesystem::path& runtimeDir, const std::filesystem::
     engine.selectInput("Test Guitar:capture_FL");
     CHECK(settled([](const EngineStatus& s) { return s.inputConnected && s.routeError.empty(); }));
 
+    std::printf("stereo, and an output with one channel\n");
+    CHECK(other->sidesMatch() && !engine.params().monoOutput());
+    engine.params().set(ParamId::roomOn, 1.0f);
+    CHECK(eventually([&] { return !other->sidesMatch(); }));
+    // The same port twice is what a mono device looks like.
+    engine.selectOutput("Test Speakers:playback_FL", "Test Speakers:playback_FL");
+    engine.waitUntilIdle();
+    CHECK(settled([](const EngineStatus& s) { return s.outputConnected && s.routeError.empty(); }));
+    CHECK(engine.params().monoOutput());
+    engine.selectOutput("Other Speakers:playback_FL", "Other Speakers:playback_FR");
+    engine.waitUntilIdle();
+    CHECK(settled([](const EngineStatus& s) { return s.outputConnected && s.routeError.empty(); }));
+    CHECK(!engine.params().monoOutput());
+    engine.params().set(ParamId::roomOn, 0.0f);
+
     std::printf("server stops and comes back\n");
     engine.params().setMuted(false);
     server.reset();

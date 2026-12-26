@@ -3,7 +3,8 @@
 
 // Room reverb: a feedback delay network. Eight delay lines feed each other through a
 // matrix that mixes them all without changing the total energy, so that the decay is
-// set only by the gain and the damping of each line.
+// set only by the gain and the damping of each line. Left and right add up the same lines
+// with different signs, so that they have nothing in common, as in a real room.
 #pragma once
 
 #include "dsp/delay_line.hpp"
@@ -30,7 +31,8 @@ public:
     void reset() noexcept;
     /// Call once per tick. `atOnce` jumps to the settings instead of gliding.
     void setControls(const Controls& controls, bool atOnce) noexcept;
-    void process(float* buffer, std::size_t n) noexcept;
+    /// Stereo, and also what makes the signal stereo: the sides may be the same before.
+    void process(float* left, float* right, std::size_t n) noexcept;
 
 private:
     static constexpr std::size_t kLines = 8;

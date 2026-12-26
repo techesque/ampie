@@ -14,6 +14,7 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <vector>
 
 using namespace ampie;
 using namespace test;
@@ -22,17 +23,33 @@ namespace {
 
 constexpr std::array kVoicings{Voicing::clean, Voicing::crunch, Voicing::lead};
 
-std::vector<float> process(AmpChain& chain, const std::vector<float>& in, std::size_t block = 64)
-{
-    std::vector<float> out(in.size());
-    for (std::size_t i = 0; i < in.size(); i += block)
-        chain.process(in.data() + i, out.data() + i, std::min(block, in.size() - i));
-    return out;
-}
-
 bool safe(const std::vector<float>& x)
 {
     return std::all_of(x.begin(), x.end(), [](float s) { return isFinite(s) && std::fabs(s) <= SafetyLimiter::kCeiling; });
+}
+
+struct Stereo {
+    std::vector<float> left;
+    std::vector<float> right;
+    bool operator==(const Stereo&) const = default;
+};
+
+Stereo processStereo(AmpChain& chain, const std::vector<float>& in, std::size_t block = 64)
+{
+    Stereo out{std::vector<float>(in.size()), std::vector<float>(in.size())};
+    for (std::size_t i = 0; i < in.size(); i += block)
+        chain.process(in.data() + i, out.left.data() + i, out.right.data() + i, std::min(block, in.size() - i));
+    return out;
+}
+
+/// The left side, for tests that do not depend on stereo. The right one still has to be
+/// safe, and silent if the left one is.
+std::vector<float> process(AmpChain& chain, const std::vector<float>& in, std::size_t block = 64)
+{
+    const Stereo out = processStereo(chain, in, block);
+    CHECK(safe(out.right));
+    CHECK((peak(out.left) == 0.0) == (peak(out.right) == 0.0));
+    return out.left;
 }
 
 double largestStep(const std::vector<float>& x, std::size_t from, std::size_t to)
@@ -154,6 +171,7 @@ TEST_CASE(extreme_automation)
     std::mt19937 random(7);
     const auto in = noise(1.0, 64);
     std::vector<float> out(64);
+    std::vector<float> right(64);
     for (int block = 0; block < 6000; ++block) {
         const auto& info = kParams[random() % kParamCount];
         chain.params().set(info.id, random() % 2 ? info.max : info.min);
@@ -163,10 +181,12 @@ TEST_CASE(extreme_automation)
             chain.params().setCabEnabled(random() % 2);
         if (random() % 16 == 0)
             chain.params().setBypass(random() % 2);
+        if (random() % 16 == 0)
+            chain.params().setMonoOutput(random() % 2);
         if (random() % 64 == 0)
             chain.publishIr(prepareIr(decayingNoise(1000, static_cast<unsigned>(block)), 48000.0, 48000.0));
-        chain.process(in.data(), out.data(), 64);
-        CHECK(safe(out));
+        chain.process(in.data(), out.data(), right.data(), 64);
+        CHECK(safe(out) && safe(right));
     }
 }
 
@@ -228,6 +248,7 @@ TEST_CASE(block_sizes)
             chain.publishIr(prepareIr(decayingNoise(3000, 5), 48000.0, 48000.0));
             switchEffects(chain, effects);
             std::vector<float> out(in.size());
+            std::vector<float> right(in.size());
             for (std::size_t i = 0; i < in.size();) {
                 // Changes on sample 9600 must land identically as well.
                 if (i == 9600) {
@@ -241,9 +262,10 @@ TEST_CASE(block_sizes)
                 }
                 const std::size_t limit = i < 9600 ? 9600 : in.size();
                 const std::size_t n = std::min<std::size_t>(nextBlock(), limit - i);
-                chain.process(in.data() + i, out.data() + i, n);
+                chain.process(in.data() + i, out.data() + i, right.data() + i, n);
                 i += n;
             }
+            out.insert(out.end(), right.begin(), right.end());  // both sides are compared
             return out;
         };
 
@@ -268,9 +290,11 @@ TEST_CASE(in_place_processing)
     AmpChain a, b;
     a.prepare(48000.0);
     b.prepare(48000.0);
-    const auto separate = process(a, in);
-    auto shared = in;
-    b.process(shared.data(), shared.data(), shared.size());
+    switchEffects(a, true);
+    switchEffects(b, true);
+    const Stereo separate = processStereo(a, in);
+    Stereo shared{in, std::vector<float>(in.size())};
+    b.process(shared.left.data(), shared.left.data(), shared.right.data(), in.size());
     CHECK(separate == shared);
 }
 
@@ -345,16 +369,19 @@ TEST_CASE(smooth_changes)
         AmpChain chain;
         chain.prepare(48000.0);
         chain.params().setVoicing(Voicing::clean);
-        std::vector<float> out(in.size());
-        chain.process(in.data(), out.data(), 24000);
+        std::vector<float> left(in.size());
+        std::vector<float> right(in.size());
+        chain.process(in.data(), left.data(), right.data(), 24000);
         change(chain);
-        chain.process(in.data() + 24000, out.data() + 24000, 24000);
-        const double before = largestStep(out, 12000, 24000);
-        const double after = largestStep(out, 40000, 48000);
-        const double during = largestStep(out, 23999, 30000);
-        CHECK_MSG(during < 1.5 * std::max(before, after) + 1e-4,
-                  std::string(label) + ": " + std::to_string(during) + " against " +
-                      std::to_string(std::max(before, after)));
+        chain.process(in.data() + 24000, left.data() + 24000, right.data() + 24000, 24000);
+        for (const auto* out : {&left, &right}) {
+            const double before = largestStep(*out, 12000, 24000);
+            const double after = largestStep(*out, 40000, 48000);
+            const double during = largestStep(*out, 23999, 30000);
+            CHECK_MSG(during < 1.5 * std::max(before, after) + 1e-4,
+                      std::string(label) + ": " + std::to_string(during) + " against " +
+                          std::to_string(std::max(before, after)));
+        }
     };
     check("input", [](AmpChain& c) { c.params().set(ParamId::input, 12.0f); });
     check("gain", [](AmpChain& c) { c.params().set(ParamId::gain, 0.0f); });
@@ -415,7 +442,7 @@ TEST_CASE(effects_off_change_nothing)
             cabinet.process(part, kTickSamples);
             for (std::size_t k = 0; k < kTickSamples; ++k)
                 part[k] *= dbToGain(defaults[ParamId::master]);
-            limiter.process(part, kTickSamples);
+            limiter.process(part, part, kTickSamples);
         }
 
         for (const bool moved : {false, true}) {
@@ -426,7 +453,7 @@ TEST_CASE(effects_off_change_nothing)
                 for (const auto& info : kParams)
                     if (isEffectParam(info.id) && info.kind != ParamKind::onOff)
                         chain.params().set(info.id, info.max);
-            CHECK_MSG(process(chain, in) == expected, voicingKey(voicing).data());
+            CHECK_MSG((processStereo(chain, in) == Stereo{expected, expected}), voicingKey(voicing).data());
         }
 
         // And again after they have been in use.
@@ -444,7 +471,7 @@ TEST_CASE(effects_off_change_nothing)
         // The limiter remembers louder passages for a while.
         process(used, std::vector<float>(96000, 0.0f));
         process(unused, std::vector<float>(96000, 0.0f));
-        CHECK(process(used, in) == process(unused, in));
+        CHECK(processStereo(used, in) == processStereo(unused, in));
     }
 }
 
@@ -501,6 +528,48 @@ TEST_CASE(effects_are_heard)
         };
         CHECK_MSG(with(info.min) != with(info.max), info.key.data());
     }
+}
+
+TEST_CASE(stereo_output)
+{
+    const auto in = guitar(0.3, 96000);
+    const auto render = [&](ParamId effect, bool mono) {
+        AmpChain chain;
+        chain.prepare(48000.0);
+        chain.params().set(effect, 1.0f);
+        chain.params().setMonoOutput(mono);
+        return processStereo(chain, in);
+    };
+    for (const ParamId id : kSwitches) {
+        const char* name = paramInfo(id).key.data();
+        const Stereo out = render(id, false);
+        // Only the chorus and the reverbs make the sides differ, and none favours one.
+        CHECK_MSG((out.left != out.right) == isStereoEffect(id), name);
+        const double balance = toDb(rms(out.left) / rms(out.right));
+        std::printf("  %-10s left against right %+.2f dB\n", name, balance);
+        CHECK_MSG(std::fabs(balance) < 1.0, name + std::string(": ") + std::to_string(balance));
+
+        // For a mono output, both sides carry the average. The effect is still there.
+        const Stereo mono = render(id, true);
+        CHECK_MSG(mono.left == mono.right, name);
+        double worst = 0.0;
+        for (std::size_t i = 0; i < in.size(); ++i)
+            worst = std::max(worst, std::fabs(0.5 * (static_cast<double>(out.left[i]) + out.right[i]) - mono.left[i]));
+        CHECK_MSG(worst < 1e-6, name + std::string(": ") + std::to_string(worst));
+    }
+
+    // Switching between the two does not click.
+    AmpChain chain;
+    chain.prepare(48000.0);
+    chain.params().setVoicing(Voicing::clean);
+    chain.params().set(ParamId::roomOn, 1.0f);
+    chain.params().set(ParamId::roomMix, 10.0f);
+    const auto low = sine(110.0, 0.05, 48000);
+    processStereo(chain, low);
+    const Stereo before = processStereo(chain, low);
+    chain.params().setMonoOutput(true);
+    const Stereo after = processStereo(chain, low);
+    CHECK(largestStep(after.right, 0, 4800) < 1.5 * largestStep(before.right, 0, 48000) + 1e-4);
 }
 
 TEST_CASE(compressor_position)

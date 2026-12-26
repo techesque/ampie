@@ -95,6 +95,12 @@ constexpr const ParamInfo& paramInfo(ParamId id) { return kParams[static_cast<st
 /// switches and modes. `value` must be finite.
 float allowedValue(const ParamInfo& info, float value) noexcept;
 
+/// Whether the effect with this switch makes left and right differ.
+constexpr bool isStereoEffect(ParamId onOff)
+{
+    return onOff == ParamId::chorusOn || onOff == ParamId::springOn || onOff == ParamId::roomOn;
+}
+
 std::string_view voicingKey(Voicing voicing);
 std::optional<Voicing> voicingFromKey(std::string_view key);
 
@@ -137,7 +143,13 @@ public:
     void setMuted(bool on) noexcept { muted_.store(on, std::memory_order_relaxed); }
     bool muted() const noexcept { return muted_.load(std::memory_order_relaxed); }
 
-    /// Bypass and mute are session state, not settings, so these leave them alone.
+    /// Sends the average of left and right to both sides, for an output with one
+    /// channel. Otherwise half of a stereo reverb would be missing there.
+    void setMonoOutput(bool on) noexcept { monoOutput_.store(on, std::memory_order_relaxed); }
+    bool monoOutput() const noexcept { return monoOutput_.load(std::memory_order_relaxed); }
+
+    /// Bypass, mute and the kind of output are session state, not settings, so these
+    /// leave them alone.
     void apply(const AmpSettings& settings) noexcept;
     AmpSettings snapshot() const noexcept;
 
@@ -147,6 +159,7 @@ private:
     std::atomic<bool> cabEnabled_{true};
     std::atomic<bool> bypass_{false};
     std::atomic<bool> muted_{false};
+    std::atomic<bool> monoOutput_{false};
 
     static_assert(std::atomic<float>::is_always_lock_free);
     static_assert(std::atomic<int>::is_always_lock_free);

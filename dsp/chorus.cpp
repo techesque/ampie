@@ -47,19 +47,24 @@ void Chorus::setControls(const Controls& controls, bool atOnce) noexcept
     switch_.set(controls.on, atOnce);
 }
 
-void Chorus::process(float* buffer, std::size_t n) noexcept
+void Chorus::process(float* left, float* right, std::size_t n) noexcept
 {
     if (switch_.idle())
         return;
     const double shortest = kShortestSeconds * sampleRate_;
     for (std::size_t i = 0; i < n; ++i) {
-        const float x = limitEffectInput(buffer[i]);
+        const float dryLeft = limitEffectInput(left[i]);
+        const float dryRight = limitEffectInput(right[i]);
         const float fade = switch_.next();
         const auto sweep = static_cast<double>(sweep_.next());
-        line_.write(x * fade);  // fades in, so that the copy does not begin with a step
-        const float copy =
-            line_.readCubic(shortest + sweep * (1.0 - std::cos(2.0 * std::numbers::pi * lfo_.next())));
-        buffer[i] = x * (1.0f - fade) + mix_.next(x, copy) * fade;
+        const double angle = 2.0 * std::numbers::pi * lfo_.next();
+        mix_.advance();
+        // Fades in, so that the copies do not begin with a step.
+        line_.write(0.5f * (dryLeft + dryRight) * fade);
+        const float copyLeft = line_.readCubic(shortest + sweep * (1.0 - std::cos(angle)));
+        const float copyRight = line_.readCubic(shortest + sweep * (1.0 - std::sin(angle)));
+        left[i] = dryLeft * (1.0f - fade) + mix_.mix(dryLeft, copyLeft) * fade;
+        right[i] = dryRight * (1.0f - fade) + mix_.mix(dryRight, copyRight) * fade;
     }
     if (switch_.idle())
         reset();

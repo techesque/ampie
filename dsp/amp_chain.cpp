@@ -31,7 +31,7 @@ void AmpChain::prepare(double sampleRate)
     firstTick_ = true;
     settleTicks_ = 0;
 
-    for (auto* ramp : {&inputGain_, &master_, &bypassMix_})
+    for (auto* ramp : {&inputGain_, &master_, &bypassMix_, &monoMix_})
         ramp->setLength(kGainRampSeconds * sampleRate);
     for (auto* ramp : {&muteGain_, &voicingFade_})
         ramp->setLength(kFadeSeconds * sampleRate);
@@ -57,10 +57,11 @@ void AmpChain::publishIr(std::unique_ptr<CabIr> ir)
     cabinet_.mailbox().publish(ir ? std::move(ir) : std::make_unique<CabIr>());
 }
 
-void AmpChain::process(const float* in, float* out, std::size_t n) noexcept
+void AmpChain::process(const float* in, float* left, float* right, std::size_t n) noexcept
 {
     if (sampleRate_ == 0.0) {
-        std::fill_n(out, n, 0.0f);
+        std::fill_n(left, n, 0.0f);
+        std::fill_n(right, n, 0.0f);
         return;
     }
     const ScopedFlushDenormals flushDenormals;
@@ -68,10 +69,11 @@ void AmpChain::process(const float* in, float* out, std::size_t n) noexcept
         if (tickPos_ == 0)
             tick();
         const std::size_t count = std::min(n, kTickSamples - tickPos_);
-        processChunk(in, out, count);
+        processChunk(in, left, right, count);
         tickPos_ = (tickPos_ + count) % kTickSamples;
         in += count;
-        out += count;
+        left += count;
+        right += count;
         n -= count;
     }
 }
@@ -84,6 +86,7 @@ void AmpChain::tick() noexcept
     power_.setPresence(params_.get(ParamId::presence));
     master_.setTarget(masterGain(params_.get(ParamId::master)));
     bypassMix_.setTarget(params_.bypass() ? 1.0f : 0.0f);
+    monoMix_.setTarget(params_.monoOutput() ? 1.0f : 0.0f);
     muteGain_.setTarget(params_.muted() ? 0.0f : 1.0f);
     cabinet_.tick(params_.cabEnabled(), firstTick_);
     setEffectControls(firstTick_);
@@ -91,7 +94,7 @@ void AmpChain::tick() noexcept
     if (firstTick_) {
         // Start at the requested settings instead of gliding to them.
         firstTick_ = false;
-        for (auto* ramp : {&inputGain_, &master_, &bypassMix_, &muteGain_})
+        for (auto* ramp : {&inputGain_, &master_, &bypassMix_, &monoMix_, &muteGain_})
             ramp->snap(ramp->target());
         applyVoicing(params_.voicing());
     } else {
@@ -163,16 +166,18 @@ void AmpChain::updateVoicingFade() noexcept
     }
 }
 
-void AmpChain::processChunk(const float* in, float* out, std::size_t n) noexcept
+void AmpChain::processChunk(const float* in, float* left, float* right, std::size_t n) noexcept
 {
     float dry[kTickSamples];
-    float wet[kTickSamples];
+    float wet[kTickSamples];  // both sides, as long as they are the same
+    float wetRight[kTickSamples];
 
     for (std::size_t i = 0; i < n; ++i) {
         dry[i] = isFinite(in[i]) ? std::clamp(in[i], -kInputLimit, kInputLimit) : 0.0f;
         wet[i] = static_cast<float>(dcBlocker_.highpass(dry[i] * inputGain_.next()));
     }
 
+    // Each effect leaves the signal alone while it is switched off.
     gate_.process(wet, n);
     compressor_.process(wet, n);  // after the gate, so that it cannot lift hum over the threshold
     preamp_.process(wet, n);
@@ -181,32 +186,41 @@ void AmpChain::processChunk(const float* in, float* out, std::size_t n) noexcept
     for (std::size_t i = 0; i < n; ++i)
         wet[i] *= voicingFade_.next();
     cabinet_.process(wet, n);
-    silenceFaults(wet, n);
+    silenceFaults(wet, wet, n);
 
-    // Each of these leaves the signal alone while it is switched off.
     tremolo_.process(wet, n);
-    chorus_.process(wet, n);
-    spring_.process(wet, n);
-    room_.process(wet, n);
-    silenceFaults(wet, n);
+    std::copy_n(wet, n, wetRight);
+    chorus_.process(wet, wetRight, n);
+    spring_.process(wet, wetRight, n);
+    room_.process(wet, wetRight, n);
+    silenceFaults(wet, wetRight, n);
 
     for (std::size_t i = 0; i < n; ++i) {
-        const float amp = wet[i] * master_.next();
+        const float master = master_.next();
         const float mix = bypassMix_.next();
-        out[i] = amp * (1.0f - mix) + dry[i] * mix;  // exactly dry at 1
+        const float mono = monoMix_.next();
+        const float l = wet[i] * master * (1.0f - mix) + dry[i] * mix;  // exactly dry at 1
+        const float r = wetRight[i] * master * (1.0f - mix) + dry[i] * mix;
+        const float middle = 0.5f * (l + r) * mono;
+        left[i] = l * (1.0f - mono) + middle;
+        right[i] = r * (1.0f - mono) + middle;
     }
-    limiter_.process(out, n);
-    for (std::size_t i = 0; i < n; ++i)
-        out[i] *= muteGain_.next();
+    limiter_.process(left, right, n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float mute = muteGain_.next();
+        left[i] *= mute;
+        right[i] *= mute;
+    }
 }
 
-/// Checked before the effects, so that a fault cannot get into their delay lines and
-/// come out later, and again after them.
-void AmpChain::silenceFaults(float* buffer, std::size_t n) noexcept
+/// Checked before the effects with long delay lines, so that a fault cannot get into them
+/// and come out later, and again after them.
+void AmpChain::silenceFaults(float* left, float* right, std::size_t n) noexcept
 {
-    if (std::all_of(buffer, buffer + n, isFinite))
+    if (std::all_of(left, left + n, isFinite) && std::all_of(right, right + n, isFinite))
         return;
-    std::fill_n(buffer, n, 0.0f);
+    std::fill_n(left, n, 0.0f);
+    std::fill_n(right, n, 0.0f);
     recoverFromFault();
 }
 

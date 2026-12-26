@@ -44,6 +44,11 @@ constexpr double kCoefficientRampSeconds = 0.1;
 
 /// Brings the springs to about the level of the dry signal.
 constexpr float kLevel = 0.5f;
+/// How strong each spring is on its own side and on the other. The squares add up to 2,
+/// so that the width does not change the loudness. Some of each spring on both sides
+/// sounds more natural than one in each ear.
+constexpr float kNearSide = 1.36f;
+constexpr float kFarSide = 0.388f;
 constexpr double kDecayFrequency = 1000.0;  // where the decay time is meant to hold
 }  // namespace
 
@@ -144,7 +149,8 @@ void SpringReverb::reset() noexcept
         spring.damping.reset();
         spring.wobble.reset();
     }
-    toneFilter_.reset();
+    for (Svf& filter : toneFilters_)
+        filter.reset();
 }
 
 void SpringReverb::setControls(const Controls& controls, bool atOnce) noexcept
@@ -168,16 +174,16 @@ void SpringReverb::setControls(const Controls& controls, bool atOnce) noexcept
 void SpringReverb::updateCoefficients() noexcept
 {
     const auto decayRate = static_cast<double>(decayRate_.value());
-    float squares = 0.0f;
     for (Spring& spring : springs_) {
         // At most 0.95 with the longest decay on offer. The all-pass filters keep the
         // level and the rest of the loop can only lower it, so the loop is stable.
         spring.feedback = static_cast<float>(std::pow(10.0, -3.0 * spring.roundTripSeconds * decayRate));
-        squares += spring.feedback * spring.feedback;
+        // Long decays pile up more sound, so they are sent less. So does the shorter
+        // spring, which would otherwise pull the sound to its side.
+        spring.sendGain = kLevel * std::sqrt(1.0f - spring.feedback * spring.feedback);
     }
-    // Long decays pile up more sound, so they are sent less.
-    sendGain_ = kLevel * std::sqrt(1.0f - squares / static_cast<float>(springs_.size()));
-    toneFilter_.setLowpass(800.0 * std::pow(10.0, 0.9 * static_cast<double>(tone_.value())), 0.707, sampleRate_);
+    for (Svf& filter : toneFilters_)
+        filter.setLowpass(800.0 * std::pow(10.0, 0.9 * static_cast<double>(tone_.value())), 0.707, sampleRate_);
 }
 
 /// The coil that drives the springs saturates, softly and most of all when a note is
@@ -194,24 +200,25 @@ float SpringReverb::drive(float x) noexcept
     return driven / std::sqrt(1.0f + driven * driven);
 }
 
-void SpringReverb::process(float* buffer, std::size_t n) noexcept
+void SpringReverb::process(float* left, float* right, std::size_t n) noexcept
 {
     if (switch_.idle())
         return;
 
-    float dry[kTickSamples];
     float fade[kTickSamples];
     float send[kTickSamples];
-    float wet[kTickSamples] = {};
+    std::array<std::array<float, kTickSamples>, 2> echoes;  // one row per spring
     for (std::size_t i = 0; i < n; ++i) {
-        dry[i] = limitEffectInput(buffer[i]);
+        left[i] = limitEffectInput(left[i]);
+        right[i] = limitEffectInput(right[i]);
         fade[i] = switch_.next();
         // Fades in, so that the reverb does not begin with a step.
-        const double x = beforeDrive_.process(lowCut_.highpass(dry[i] * fade[i]));
-        send[i] = static_cast<float>(afterDrive_.process(drive(static_cast<float>(x)))) * sendGain_;
+        const double x = beforeDrive_.process(lowCut_.highpass(0.5f * (left[i] + right[i]) * fade[i]));
+        send[i] = static_cast<float>(afterDrive_.process(drive(static_cast<float>(x))));
     }
 
-    for (Spring& spring : springs_) {
+    for (std::size_t k = 0; k < springs_.size(); ++k) {
+        Spring& spring = springs_[k];
         // The line is much longer than a chunk, so that a whole chunk can be read
         // before it is written.
         float loop[kTickSamples];
@@ -220,8 +227,8 @@ void SpringReverb::process(float* buffer, std::size_t n) noexcept
             // Counted from the sample that will be written last.
             const double delay = spring.delay + wobbleDepth_ * wobble - static_cast<double>(i) - 1.0;
             const float echo = static_cast<float>(spring.damping.lowpass(spring.line.readLinear(delay)));
-            wet[i] += echo;
-            loop[i] = send[i] - spring.feedback * echo;  // turned over at the end of the spring
+            echoes[k][i] = echo;
+            loop[i] = send[i] * spring.sendGain - spring.feedback * echo;  // turned over at the end of the spring
         }
         spring.chain.process(loop, n);
         for (std::size_t i = 0; i < n; ++i)
@@ -229,8 +236,13 @@ void SpringReverb::process(float* buffer, std::size_t n) noexcept
     }
 
     for (std::size_t i = 0; i < n; ++i) {
-        const float reverb = static_cast<float>(toneFilter_.process(wet[i]));
-        buffer[i] = dry[i] * (1.0f - fade[i]) + mix_.next(dry[i], reverb) * fade[i];
+        const float wetLeft = kNearSide * echoes[0][i] + kFarSide * echoes[1][i];
+        const float wetRight = kFarSide * echoes[0][i] + kNearSide * echoes[1][i];
+        mix_.advance();
+        const float mixedLeft = mix_.mix(left[i], static_cast<float>(toneFilters_[0].process(wetLeft)));
+        const float mixedRight = mix_.mix(right[i], static_cast<float>(toneFilters_[1].process(wetRight)));
+        left[i] = left[i] * (1.0f - fade[i]) + mixedLeft * fade[i];
+        right[i] = right[i] * (1.0f - fade[i]) + mixedRight * fade[i];
     }
     if (switch_.idle())
         reset();

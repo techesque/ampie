@@ -63,7 +63,8 @@ TEST_CASE(live_starts_muted)
     AmpChain chain;
     chain.prepare(48000.0);
     std::vector<float> expected(in.size());
-    chain.process(in.data(), expected.data(), in.size());
+    std::vector<float> right(in.size());
+    chain.process(in.data(), expected.data(), right.data(), in.size());
     CHECK(play(fresh, in) == expected);
 }
 
@@ -106,7 +107,8 @@ TEST_CASE(live_rate_change)
     chain.prepare(44100.0);
     chain.publishIr(ampie::loadIr(dir / "cab.wav", 44100.0));
     std::vector<float> expected(in.size());
-    chain.process(in.data(), expected.data(), in.size());
+    std::vector<float> right(in.size());
+    chain.process(in.data(), expected.data(), right.data(), in.size());
     CHECK(play(live, in) == expected);
 
     // The file may be gone by the time it is needed again.
@@ -117,7 +119,7 @@ TEST_CASE(live_rate_change)
     CHECK(live.missingIr() == dir / "cab.wav");  // not forgotten
     AmpChain builtIn;
     builtIn.prepare(48000.0);
-    builtIn.process(in.data(), expected.data(), in.size());
+    builtIn.process(in.data(), expected.data(), right.data(), in.size());
     CHECK(play(live, in) == expected);
 }
 
@@ -214,6 +216,31 @@ TEST_CASE(live_restart_is_silent)
     live.params().setMuted(true);
     live.restart();
     CHECK(peak(play(live, in)) == 0.0);
+}
+
+TEST_CASE(live_stereo)
+{
+    LiveChain live;
+    live.params().setMuted(false);
+    live.params().set(ParamId::roomOn, 1.0f);
+    const auto in = guitar(0.5, 48000);
+    std::vector<float> left(in.size());
+    std::vector<float> right(in.size());
+    live.process(in.data(), left.data(), right.data(), in.size());
+    CHECK(left != right);
+    AmpChain chain;
+    chain.prepare(48000.0);
+    chain.params().set(ParamId::roomOn, 1.0f);
+    std::vector<float> expectedLeft(in.size());
+    std::vector<float> expectedRight(in.size());
+    chain.process(in.data(), expectedLeft.data(), expectedRight.data(), in.size());
+    CHECK(left == expectedLeft && right == expectedRight);
+    CHECK(live.takeOutputPeak() == static_cast<float>(std::max(peak(left), peak(right))));
+
+    // A mono device gets both sides in one.
+    live.params().setMonoOutput(true);
+    live.restart();
+    play(live, in);  // checks that the sides are the same
 }
 
 /// Sample-rate changes, IR loads and controls while audio is running. Also

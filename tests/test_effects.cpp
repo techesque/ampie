@@ -21,11 +21,32 @@
 #include <numbers>
 #include <random>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace ampie;
 using namespace test;
 
 namespace {
+
+/// One side of a stereo effect, so that it can be tested like a mono one.
+template <class Effect, bool kRight>
+class OneSide : public Effect {
+public:
+    void process(float* buffer, std::size_t n) noexcept
+    {
+        float other[kTickSamples];
+        std::copy_n(buffer, n, other);
+        if constexpr (kRight)
+            Effect::process(other, buffer, n);
+        else
+            Effect::process(buffer, other, n);
+    }
+};
+template <class Effect>
+using Left = OneSide<Effect, false>;
+template <class Effect>
+using Right = OneSide<Effect, true>;
 
 /// Runs an effect the way AmpChain does: the controls are set on every tick, and the
 /// blocks may end anywhere in between. `nextBlock` returns the size of each block.
@@ -84,15 +105,18 @@ void forEachEffect(Test test)
     test("vibrato", TremoloVibrato{},
          std::vector<T>{{true, true}, {true, true, 12.0f, 1.0f}, {true, true, 0.5f, 1.0f}, {true, true, 0.5f, 0.0f}});
     using H = Chorus::Controls;
-    test("chorus", Chorus{},
-         std::vector<H>{{true}, {true, 5.0f, 1.0f, 1.0f}, {true, 0.1f, 1.0f, 1.0f}, {true, 0.1f, 0.0f, 0.0f}});
+    const std::vector<H> chorusSettings{{true}, {true, 5.0f, 1.0f, 1.0f}, {true, 0.1f, 1.0f, 1.0f}, {true, 0.1f, 0.0f, 0.0f}};
+    test("chorus, left", Left<Chorus>{}, chorusSettings);
+    test("chorus, right", Right<Chorus>{}, chorusSettings);
     using S = SpringReverb::Controls;
-    test("spring reverb", SpringReverb{},
-         std::vector<S>{{true}, {true, 1.0f, 5.0f, 1.0f}, {true, 1.0f, 5.0f, 0.0f}, {true, 1.0f, 0.5f, 1.0f}});
+    const std::vector<S> springReverbSettings{{true}, {true, 1.0f, 5.0f, 1.0f}, {true, 1.0f, 5.0f, 0.0f}, {true, 1.0f, 0.5f, 1.0f}};
+    test("spring reverb, left", Left<SpringReverb>{}, springReverbSettings);
+    test("spring reverb, right", Right<SpringReverb>{}, springReverbSettings);
     using R = RoomReverb::Controls;
-    test("room reverb", RoomReverb{},
-         std::vector<R>{{true}, {true, 1.0f, 0.0f, 8.0f, 0.0f}, {true, 1.0f, 1.0f, 8.0f, 0.0f},
-                        {true, 1.0f, 0.0f, 0.2f, 1.0f}});
+    const std::vector<R> roomReverbSettings{{true}, {true, 1.0f, 0.0f, 8.0f, 0.0f}, {true, 1.0f, 1.0f, 8.0f, 0.0f},
+                                            {true, 1.0f, 0.0f, 0.2f, 1.0f}};
+    test("room reverb, left", Left<RoomReverb>{}, roomReverbSettings);
+    test("room reverb, right", Right<RoomReverb>{}, roomReverbSettings);
 }
 
 bool allFinite(const std::vector<float>& x) { return std::all_of(x.begin(), x.end(), isFinite); }
@@ -453,10 +477,10 @@ TEST_CASE(vibrato)
 TEST_CASE(chorus)
 {
     const auto in = guitar(0.4, 48000);
-    CHECK(fresh<Chorus>({true, 0.8f, 1.0f, 0.0f}, in) == in);  // mix 0 is dry, bit for bit
+    CHECK(fresh<Left<Chorus>>({true, 0.8f, 1.0f, 0.0f}, in) == in);  // mix 0 is dry, bit for bit
     double previous = 0.0;
     for (const float mix : {0.1f, 0.3f, 0.6f, 1.0f}) {
-        const auto out = fresh<Chorus>({true, 0.8f, 1.0f, mix}, in);
+        const auto out = fresh<Left<Chorus>>({true, 0.8f, 1.0f, mix}, in);
         const double difference = largestDifference(out, in);
         CHECK(difference > previous);
         previous = difference;
@@ -465,7 +489,7 @@ TEST_CASE(chorus)
     CHECK(previous > 0.1);
 
     // The pitch of the copy moves at the set rate.
-    const auto out = fresh<Chorus>({true, 2.0f, 1.0f, 1.0f}, sine(1000.0, 0.5, 5 * 48000));
+    const auto out = fresh<Left<Chorus>>({true, 2.0f, 1.0f, 1.0f}, sine(1000.0, 0.5, 5 * 48000));
     const auto phases = phaseOf(out, 1000.0, 48000);
     CHECK(amplitudeAt(phases, 2.0, 0, 200.0) > 1.0);
     CHECK(amplitudeAt(phases, 3.0, 0, 200.0) < 0.05 * amplitudeAt(phases, 2.0, 0, 200.0));
@@ -474,10 +498,10 @@ TEST_CASE(chorus)
 TEST_CASE(spring_reverb)
 {
     const auto respond = [](float mix, float decay, float tone) {
-        return fresh<SpringReverb>({true, mix, decay, tone}, impulse(6 * 48000));
+        return fresh<Left<SpringReverb>>({true, mix, decay, tone}, impulse(6 * 48000));
     };
     const auto in = guitar(0.4, 24000);
-    CHECK(fresh<SpringReverb>({true, 0.0f, 2.0f, 0.5f}, in) == in);  // mix 0 is dry
+    CHECK(fresh<Left<SpringReverb>>({true, 0.0f, 2.0f, 0.5f}, in) == in);  // mix 0 is dry
     const auto wet = respond(1.0f, 2.0f, 0.5f);
     CHECK(std::fabs(peak({wet.begin(), wet.begin() + 1200})) < 1e-6);  // and at 1, nothing of the dry signal is left
     const auto tail = [&](float mix) { return rms(respond(mix, 2.0f, 0.5f), 4800); };
@@ -518,7 +542,7 @@ TEST_CASE(spring_reverb_drip)
     // The drive is not linear: a hard pluck splashes more than a soft one, but does
     // not become louder without limit.
     const auto splash = [](double amplitude) {
-        return peak(fresh<SpringReverb>({true, 1.0f, 2.0f, 1.0f}, guitar(amplitude, 24000))) / amplitude;
+        return peak(fresh<Left<SpringReverb>>({true, 1.0f, 2.0f, 1.0f}, guitar(amplitude, 24000))) / amplitude;
     };
     CHECK(splash(1.0) < 0.9 * splash(0.01));
     CHECK(splash(100.0) * 100.0 < 5.0);
@@ -526,7 +550,7 @@ TEST_CASE(spring_reverb_drip)
     // The start of a note is driven harder than the rest of it, unless it is too quiet
     // to be a pluck.
     const auto startAgainstRest = [](double amplitude) {
-        const auto out = fresh<SpringReverb>({true, 1.0f, 0.5f, 1.0f}, sine(1000.0, amplitude, 48000));
+        const auto out = fresh<Left<SpringReverb>>({true, 1.0f, 0.5f, 1.0f}, sine(1000.0, amplitude, 48000));
         return rms({out.begin() + 1700, out.begin() + 2600}) / rms(out, 36000);
     };
     CHECK_MSG(startAgainstRest(0.1) > 1.3 * startAgainstRest(1e-5),
@@ -538,7 +562,7 @@ TEST_CASE(spring_reverb_aliasing)
     // The drive runs at the plain sample rate. Harmonics above half of it fold back;
     // this measures how strong they are at the level of a loud guitar.
     for (const double hz : {1511.0, 2503.0, 3701.0}) {
-        const auto out = fresh<SpringReverb>({true, 1.0f, 0.5f, 1.0f}, sine(hz, 0.5, 3 * 48000));
+        const auto out = fresh<Left<SpringReverb>>({true, 1.0f, 0.5f, 1.0f}, sine(hz, 0.5, 3 * 48000));
         const double wanted = amplitudeAt(out, hz, 96000);
         double worst = 0.0;
         for (int harmonic = 3; harmonic < 60; harmonic += 2) {
@@ -556,10 +580,10 @@ TEST_CASE(spring_reverb_aliasing)
 TEST_CASE(room_reverb)
 {
     const auto respond = [](float mix, float size, float decay, float damping) {
-        return fresh<RoomReverb>({true, mix, size, decay, damping}, impulse(6 * 48000));
+        return fresh<Left<RoomReverb>>({true, mix, size, decay, damping}, impulse(6 * 48000));
     };
     const auto in = guitar(0.4, 24000);
-    CHECK(fresh<RoomReverb>({true, 0.0f, 0.5f, 1.5f, 0.5f}, in) == in);  // mix 0 is dry
+    CHECK(fresh<Left<RoomReverb>>({true, 0.0f, 0.5f, 1.5f, 0.5f}, in) == in);  // mix 0 is dry
     const auto tail = [&](float mix) { return rms(respond(mix, 0.5f, 1.5f, 0.5f), 4800); };
     CHECK(tail(0.2f) < tail(0.5f) && tail(0.5f) < tail(1.0f));
 
@@ -587,6 +611,48 @@ TEST_CASE(room_reverb)
     }
 }
 
+TEST_CASE(effects_stereo)
+{
+    // Noise, because a held note happens to be louder on one side than on the other.
+    const auto in = noise(0.3, 96000);
+    const auto check = [&](const char* name, auto effect, auto controls, double highestLikeness) {
+        const auto render = [&](std::vector<float> left, std::vector<float> right) {
+            const ScopedFlushDenormals flushDenormals;
+            effect.prepare(48000.0);
+            for (std::size_t i = 0; i < left.size(); i += kTickSamples) {
+                effect.setControls(controls, i == 0);
+                effect.process(left.data() + i, right.data() + i, kTickSamples);
+            }
+            return std::pair(left, right);
+        };
+        controls.on = true;
+        controls.mix = 1.0f;
+        const auto [left, right] = render(in, in);
+        double product = 0.0;
+        std::vector<float> middle(in.size());
+        for (std::size_t i = 0; i < in.size(); ++i) {
+            product += static_cast<double>(left[i]) * right[i];
+            middle[i] = 0.5f * (left[i] + right[i]);
+        }
+        const double likeness = product / (static_cast<double>(in.size()) * rms(left) * rms(right));
+        const double balance = toDb(rms(left) / rms(right));
+        const double loss = toDb(rms(middle) / rms(left));
+        std::printf("  %-7s likeness of the sides %.2f, balance %+.1f dB, mixed to mono %+.1f dB\n", name, likeness,
+                    balance, loss);
+        CHECK_MSG(likeness < highestLikeness, name);
+        CHECK_MSG(std::fabs(balance) < 0.5, name);
+        CHECK_MSG(loss > -6.0, name);  // nothing cancels out in mono
+
+        // A signal that is stereo already keeps its sides.
+        controls.mix = 0.0f;
+        const auto other = guitar(0.1, 96000, 44100.0);
+        CHECK_MSG(render(in, other) == std::pair(in, other), name);
+    };
+    check("chorus", Chorus{}, Chorus::Controls{}, 0.7);
+    check("spring", SpringReverb{}, SpringReverb::Controls{}, 0.7);
+    check("room", RoomReverb{}, RoomReverb::Controls{}, 0.5);
+}
+
 TEST_CASE(reverbs_decay_to_silence)
 {
     const auto tail = [](auto effect, const auto& controls) {
@@ -598,6 +664,6 @@ TEST_CASE(reverbs_decay_to_silence)
         CHECK_MSG(peak(out) > 1e-3, name);
         CHECK_MSG(peak(out, 4 * 48000) < 1e-6, std::string(name) + ": " + std::to_string(peak(out, 4 * 48000)));
     };
-    check(tail(SpringReverb{}, SpringReverb::Controls{true, 1.0f, 1.5f, 1.0f}), "spring reverb");
-    check(tail(RoomReverb{}, RoomReverb::Controls{true, 1.0f, 0.5f, 1.5f, 0.5f}), "room reverb");
+    check(tail(Left<SpringReverb>{}, SpringReverb::Controls{true, 1.0f, 1.5f, 1.0f}), "spring reverb");
+    check(tail(Left<RoomReverb>{}, RoomReverb::Controls{true, 1.0f, 0.5f, 1.5f, 0.5f}), "room reverb");
 }

@@ -52,7 +52,7 @@ public:
 
     // --- Audio thread ---
 
-    /// Real-time safe. Writes the mono result to both outputs. Any pointer may
+    /// Real-time safe. `left` and `right` may be the same. Any pointer may
     /// be null: a missing input counts as silence, a missing output is skipped.
     void process(const float* in, float* left, float* right, std::size_t n) noexcept;
 

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Zero-latency safety limiter. The gain drops instantly and recovers slowly, so
-// no sample can exceed the ceiling. This is a safeguard, not a loudness tool.
+// no sample can exceed the ceiling. This is a safeguard, not a loudness tool. Both sides
+// get the same gain, because otherwise a loud sound would move to the other side.
 #pragma once
 
 #include <algorithm>
@@ -23,12 +24,17 @@ public:
     }
     void reset() noexcept { envelope_ = 0.0f; }
 
-    void process(float* buffer, std::size_t n) noexcept
+    /// Both may be the same buffer.
+    void process(float* left, float* right, std::size_t n) noexcept
     {
         for (std::size_t i = 0; i < n; ++i) {
-            envelope_ = std::max(std::fabs(buffer[i]), envelope_ * release_);
-            if (envelope_ > kCeiling)
-                buffer[i] = std::clamp(buffer[i] * (kCeiling / envelope_), -kCeiling, kCeiling);
+            const float l = left[i];
+            const float r = right[i];
+            envelope_ = std::max({std::fabs(l), std::fabs(r), envelope_ * release_});
+            if (envelope_ > kCeiling) {
+                left[i] = std::clamp(l * (kCeiling / envelope_), -kCeiling, kCeiling);
+                right[i] = std::clamp(r * (kCeiling / envelope_), -kCeiling, kCeiling);
+            }
         }
     }
 

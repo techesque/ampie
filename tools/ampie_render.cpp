@@ -95,6 +95,7 @@ void render(const Options& options)
     ampie::AmpChain chain;
     chain.prepare(inInfo.samplerate);
     chain.params().apply(preset.settings);
+    chain.params().setMonoOutput(true);
     if (!irPath.empty() && preset.settings.cabEnabled)
         chain.publishIr(ampie::loadIr(irPath, inInfo.samplerate));
 
@@ -115,12 +116,13 @@ void render(const Options& options)
     const auto channels = static_cast<std::size_t>(inInfo.channels);
     std::vector<float> frames(static_cast<std::size_t>(kBlock) * channels);
     std::vector<float> mono(static_cast<std::size_t>(kBlock));
+    std::vector<float> right(mono.size());  // the same
     sf_count_t got = 0;
     while ((got = sf_readf_float(in.get(), frames.data(), kBlock)) > 0) {
         const auto count = static_cast<std::size_t>(got);
         for (std::size_t i = 0; i < count; ++i)
             mono[i] = frames[i * channels];
-        chain.process(mono.data(), mono.data(), count);
+        chain.process(mono.data(), mono.data(), right.data(), count);
         if (sf_writef_float(out.get(), mono.data(), got) != got)
             throw std::runtime_error("cannot write \"" + options.output.string() + "\": " + sf_strerror(out.get()));
     }

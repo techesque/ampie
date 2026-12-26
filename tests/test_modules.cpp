@@ -232,7 +232,10 @@ TEST_CASE(noise_gate)
 
 TEST_CASE(limiter)
 {
-    SafetyLimiter limiter;
+    struct Mono : SafetyLimiter {  // for run()
+        void process(float* buffer, std::size_t n) noexcept { SafetyLimiter::process(buffer, buffer, n); }
+    };
+    Mono limiter;
     limiter.prepare(48000.0);
     CHECK(std::fabs(toDb(SafetyLimiter::kCeiling) + 1.0) < 1e-4);
 
@@ -244,4 +247,13 @@ TEST_CASE(limiter)
     for (std::size_t i = 500; i < spikes.size(); i += 1777)
         spikes[i] = i % 2 ? 1e6f : -30.0f;
     CHECK(peak(run(limiter, spikes)) <= SafetyLimiter::kCeiling);
+
+    // Both sides are turned down together, so that the balance stays.
+    SafetyLimiter both;
+    both.prepare(48000.0);
+    auto left = sine(100.0, 2.0, 4800);
+    auto right = sine(100.0, 0.5, 4800);
+    both.process(left.data(), right.data(), left.size());
+    CHECK(peak(left) <= SafetyLimiter::kCeiling);
+    CHECK(std::fabs(peak(left, 2400) / peak(right, 2400) - 4.0) < 1e-3);
 }

@@ -102,7 +102,8 @@ TEST_CASE(render_tool)
         if (ir)
             chain.publishIr(loadIr(dir / "cab.wav", 44100.0));
         std::vector<float> out(in.size());
-        chain.process(in.data(), out.data(), in.size());
+        std::vector<float> right(in.size());
+        chain.process(in.data(), out.data(), right.data(), in.size());
         return out;
     };
     const auto matches = [&](const std::string& arguments, const std::vector<float>& reference) {

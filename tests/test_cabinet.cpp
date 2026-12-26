@@ -267,10 +267,11 @@ TEST_CASE(ir_handover_threads)
     });
     const auto in = guitar(0.3, 4800);
     std::vector<float> out(in.size());
+    std::vector<float> right(in.size());
     bool good = true;
     while (!done) {
         for (std::size_t i = 0; i < in.size(); i += 64)
-            chain.process(in.data() + i, out.data() + i, 64);
+            chain.process(in.data() + i, out.data() + i, right.data() + i, 64);
         good = good && std::all_of(out.begin(), out.end(), isFinite);
     }
     worker.join();

@@ -69,7 +69,13 @@ public:
             wet_.snap(wet_.target());
         }
     }
-    float next(float dry, float wet) noexcept { return dry * dry_.next() + wet * wet_.next(); }
+    /// Call once per sample, before mix().
+    void advance() noexcept
+    {
+        dry_.next();
+        wet_.next();
+    }
+    float mix(float dry, float wet) const noexcept { return dry * dry_.value() + wet * wet_.value(); }
 
 private:
     float mix_ = -1.0f;  // out of range, so the first call always applies

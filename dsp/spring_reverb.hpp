@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 James Rudge
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Spring reverb: two springs of different length, side by side.
+// Spring reverb: two springs of different length, one more to the left and one more to
+// the right.
 //
 // Designed from the published descriptions of how springs carry sound, not from any
 // existing program:
@@ -42,7 +43,8 @@ public:
     void reset() noexcept;
     /// Call once per tick. `atOnce` jumps to the settings instead of gliding.
     void setControls(const Controls& controls, bool atOnce) noexcept;
-    void process(float* buffer, std::size_t n) noexcept;
+    /// Stereo, and also what makes the signal stereo: the sides may be the same before.
+    void process(float* left, float* right, std::size_t n) noexcept;
 
 private:
     /// A cascade of the same all-pass filter, (a + z^-K) / (1 + a z^-K).
@@ -71,6 +73,7 @@ private:
         double delay = 0.0;  // of the line alone, in samples
         double roundTripSeconds = 0.0;
         float feedback = 0.0f;
+        float sendGain = 1.0f;
     };
 
     float drive(float x) noexcept;
@@ -93,8 +96,7 @@ private:
 
     std::array<Spring, 2> springs_;
     double wobbleDepth_ = 0.0;  // in samples
-    float sendGain_ = 1.0f;
-    Svf toneFilter_;
+    std::array<Svf, 2> toneFilters_;  // left and right
 };
 
 }  // namespace ampie

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The complete amplifier: input gain, gate, compressor, preamp, tone, power amp,
-// cabinet, the other effects, master and limiter. Mono in, mono out.
+// cabinet, the other effects, master and limiter. Mono in, stereo out.
 #pragma once
 
 #include "dsp/cabinet.hpp"
@@ -33,9 +33,10 @@ public:
     void prepare(double sampleRate);
 
     /// Real-time safe: no allocation, locks, I/O or exceptions. Accepts any
-    /// block size; `in` and `out` may be the same buffer. Outputs silence until
-    /// prepare() has been called.
-    void process(const float* in, float* out, std::size_t n) noexcept;
+    /// block size; `in` may be the same buffer as one of the outputs, but those
+    /// must be two. Both get exactly the same signal unless an effect with a
+    /// stereo output is on. Outputs silence until prepare() has been called.
+    void process(const float* in, float* left, float* right, std::size_t n) noexcept;
 
     /// Controls, writable from any thread.
     ParamBank& params() noexcept { return params_; }
@@ -51,8 +52,8 @@ private:
     void setEffectControls(bool atOnce) noexcept;
     void applyVoicing(Voicing voicing) noexcept;
     void updateVoicingFade() noexcept;
-    void processChunk(const float* in, float* out, std::size_t n) noexcept;
-    void silenceFaults(float* buffer, std::size_t n) noexcept;
+    void processChunk(const float* in, float* left, float* right, std::size_t n) noexcept;
+    void silenceFaults(float* left, float* right, std::size_t n) noexcept;
     void recoverFromFault() noexcept;
 
     ParamBank params_;
@@ -74,6 +75,7 @@ private:
     RoomReverb room_;
     LinearRamp master_;
     LinearRamp bypassMix_;  // 0 = amp, 1 = dry
+    LinearRamp monoMix_;    // 0 = stereo, 1 = the same on both sides
     SafetyLimiter limiter_;
     LinearRamp muteGain_;
 

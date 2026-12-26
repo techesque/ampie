@@ -64,6 +64,7 @@ TEST_CASE(no_allocations)
     auto broken = in;
     broken[100] = std::numeric_limits<float>::quiet_NaN();
     std::vector<float> out(in.size());
+    std::vector<float> right(in.size());
 
     for (int block = 0; block < 5000; ++block) {
         // Exercise every path: parameter moves, voicing fades, IR swaps and
@@ -76,6 +77,8 @@ TEST_CASE(no_allocations)
             chain.params().setCabEnabled(random() % 3 != 0);
         if (block % 30 == 0)
             chain.params().setBypass(random() % 2);
+        if (block % 45 == 0)
+            chain.params().setMonoOutput(random() % 2);
         if (block % 35 == 0)
             chain.params().setMuted(random() % 2);
         if (block % 10 == 0) {
@@ -88,7 +91,7 @@ TEST_CASE(no_allocations)
         const auto& source = block % 50 == 0 ? broken : in;
 
         watching = true;
-        chain.process(source.data(), out.data(), kBlocks[random() % kBlocks.size()]);
+        chain.process(source.data(), out.data(), right.data(), kBlocks[random() % kBlocks.size()]);
         watching = false;
     }
     CHECK_MSG(calls == 0, std::to_string(calls) + " allocator calls");
@@ -103,6 +106,7 @@ TEST_CASE(no_allocations_effects)
     std::mt19937 random(6);
     const auto in = guitar(0.5, 512);
     std::vector<float> out(in.size());
+    std::vector<float> right(in.size());
     for (int block = 0; block < 2000; ++block) {
         for (const auto& info : kParams) {
             if (!isEffectParam(info.id))
@@ -113,7 +117,7 @@ TEST_CASE(no_allocations_effects)
                 chain.params().set(info.id, random() % 2 ? info.max : info.min);
         }
         watching = true;
-        chain.process(in.data(), out.data(), 1 + random() % in.size());
+        chain.process(in.data(), out.data(), right.data(), 1 + random() % in.size());
         watching = false;
     }
     CHECK_MSG(calls == 0, std::to_string(calls) + " allocator calls");

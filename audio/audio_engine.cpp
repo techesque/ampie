@@ -361,10 +361,12 @@ void AudioEngine::connectRoute()
     if (inputPending_)
         client_->connect(client_->in, current_.input);
     if (outputPending_) {
+        // A mono device gets the mix of both sides, through the left port. Connecting
+        // both ports to it would double the level.
+        const bool mono = !current_.outputLeft.empty() && current_.outputRight == current_.outputLeft;
+        params().setMonoOutput(mono);
         client_->connect(client_->left, current_.outputLeft);
-        // Sending both sides to a mono device would double the level.
-        client_->connect(client_->right,
-                         current_.outputRight == current_.outputLeft ? std::string() : current_.outputRight);
+        client_->connect(client_->right, mono ? std::string() : current_.outputRight);
     }
 }
 

@@ -37,6 +37,8 @@ constexpr double kCoefficientRampSeconds = 0.1;
 /// Brings the reverb to about the level of the dry signal.
 constexpr float kLevel = 1.4f;
 
+constexpr float kLineScale = 0.35355339f;  // 1 / sqrt(8)
+
 float scaleFor(float size) noexcept { return kSmallestScale + (kLargestScale - kSmallestScale) * size; }
 
 /// Hadamard matrix: every output is a sum of all inputs with different signs. Scaled
@@ -53,9 +55,8 @@ void mixLines(std::array<float, 8>& x) noexcept
             }
         }
     }
-    constexpr float kScale = 0.35355339f;
     for (float& value : x)
-        value *= kScale;
+        value *= kLineScale;
 }
 }  // namespace
 
@@ -144,12 +145,13 @@ void RoomReverb::updateCoefficients() noexcept
     sendGain_ = kLevel * std::sqrt(1.0f - squares / static_cast<float>(kLines));
 }
 
-void RoomReverb::process(float* buffer, std::size_t n) noexcept
+void RoomReverb::process(float* left, float* right, std::size_t n) noexcept
 {
     if (switch_.idle())
         return;
     for (std::size_t i = 0; i < n; ++i) {
-        const float x = limitEffectInput(buffer[i]);
+        const float dryLeft = limitEffectInput(left[i]);
+        const float dryRight = limitEffectInput(right[i]);
         const float fade = switch_.next();
         const auto scale = static_cast<double>(scale_.next());
         const double angle = 2.0 * std::numbers::pi * wobble_.next();
@@ -158,23 +160,27 @@ void RoomReverb::process(float* buffer, std::size_t n) noexcept
         const std::array<double, 4> wobbles{sine, cosine, -sine, -cosine};
 
         // Fades in, so that the reverb does not begin with a step.
-        float send = static_cast<float>(lowCut_.highpass(x * fade)) * sendGain_;
+        float send = static_cast<float>(lowCut_.highpass(0.5f * (dryLeft + dryRight) * fade)) * sendGain_;
         for (Diffuser& diffuser : diffusers_)
             send = diffuser.process(send);
 
         std::array<float, kLines> echoes;
-        float reverb = 0.0f;
+        float wetLeft = 0.0f;
+        float wetRight = 0.0f;
         for (std::size_t k = 0; k < kLines; ++k) {
             Line& line = lines_[k];
             const float echo = line.delay.readLinear(line.length * scale + wobbles[k % 4] - 1.0);
             echoes[k] = static_cast<float>(line.damping.lowpass(echo)) * line.feedback;
-            reverb += k % 2 == 0 ? echo : -echo;
+            wetLeft += k % 2 == 0 ? echo : -echo;    // + - + - + - + -
+            wetRight += k % 4 < 2 ? echo : -echo;    // + + - - + + - -
         }
         mixLines(echoes);
         for (std::size_t k = 0; k < kLines; ++k)
             lines_[k].delay.write(send + echoes[k]);
 
-        buffer[i] = x * (1.0f - fade) + mix_.next(x, reverb * 0.35355339f) * fade;
+        mix_.advance();
+        left[i] = dryLeft * (1.0f - fade) + mix_.mix(dryLeft, wetLeft * kLineScale) * fade;
+        right[i] = dryRight * (1.0f - fade) + mix_.mix(dryRight, wetRight * kLineScale) * fade;
     }
     if (switch_.idle())
         reset();

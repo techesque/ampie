@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 James Rudge
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Chorus: a copy of the signal whose short delay, and so its pitch, moves slowly.
+// Chorus: a copy of the signal whose short delay, and so its pitch, moves slowly. The
+// copies on the left and on the right move a quarter of a cycle apart, which spreads the
+// sound between them.
 #pragma once
 
 #include "dsp/delay_line.hpp"
@@ -25,7 +27,8 @@ public:
     void reset() noexcept;
     /// Call once per tick. `atOnce` jumps to the settings instead of gliding.
     void setControls(const Controls& controls, bool atOnce) noexcept;
-    void process(float* buffer, std::size_t n) noexcept;
+    /// Stereo, and also what makes the signal stereo: the sides may be the same before.
+    void process(float* left, float* right, std::size_t n) noexcept;
 
 private:
     double sampleRate_ = 48000.0;
