@@ -13,11 +13,30 @@
 
 namespace ampie {
 
-enum class ParamId : std::size_t { input, gate, gain, bass, mid, treble, presence, master };
-inline constexpr std::size_t kParamCount = 8;
+enum class ParamId : std::size_t {
+    // The amplifier
+    input, gate, gain, bass, mid, treble, presence, master,
+    // The effects, in the order of the signal
+    compOn, compThreshold, compRatio, compAttack, compRelease, compMakeup,
+    tremOn, tremMode, tremRate, tremDepth,
+    chorusOn, chorusRate, chorusDepth, chorusMix,
+    springOn, springMix, springDecay, springTone,
+    roomOn, roomMix, roomSize, roomDecay, roomDamping,
+};
+inline constexpr std::size_t kParamCount = 31;
+/// The controls of the amplifier come first; all others belong to effects.
+inline constexpr std::size_t kAmpParamCount = 8;
+constexpr bool isEffectParam(ParamId id) { return static_cast<std::size_t>(id) >= kAmpParamCount; }
 
 enum class Voicing : int { clean, crunch, lead };
 inline constexpr std::size_t kVoicingCount = 3;
+
+/// Switches and modes are kept as whole numbers.
+enum class ParamKind {
+    number,
+    onOff,  // 0 or 1
+    mode,   // 0 or 1, each with a meaning of its own
+};
 
 struct ParamInfo {
     ParamId id;
@@ -27,6 +46,7 @@ struct ParamInfo {
     float min;
     float max;
     float def;
+    ParamKind kind = ParamKind::number;
 };
 
 /// Indexed by ParamId.
@@ -39,9 +59,41 @@ inline constexpr std::array<ParamInfo, kParamCount> kParams{{
     {ParamId::treble, "treble", "Treble", "", 0.0f, 10.0f, 5.0f},
     {ParamId::presence, "presence", "Presence", "", 0.0f, 10.0f, 3.0f},
     {ParamId::master, "master", "Master", "dB", -60.0f, 6.0f, -6.0f},  // minimum means silent
+
+    {ParamId::compOn, "comp_on", "Compressor", "", 0.0f, 1.0f, 0.0f, ParamKind::onOff},
+    {ParamId::compThreshold, "comp_threshold", "Threshold", "dB", -60.0f, 0.0f, -20.0f},
+    {ParamId::compRatio, "comp_ratio", "Ratio", ":1", 1.0f, 20.0f, 4.0f},
+    {ParamId::compAttack, "comp_attack", "Attack", "ms", 0.5f, 100.0f, 10.0f},
+    {ParamId::compRelease, "comp_release", "Release", "ms", 10.0f, 1000.0f, 150.0f},
+    {ParamId::compMakeup, "comp_makeup", "Make-up", "dB", 0.0f, 24.0f, 6.0f},
+
+    {ParamId::tremOn, "trem_on", "Tremolo / vibrato", "", 0.0f, 1.0f, 0.0f, ParamKind::onOff},
+    {ParamId::tremMode, "trem_mode", "Mode", "", 0.0f, 1.0f, 0.0f, ParamKind::mode},  // 0 = tremolo, 1 = vibrato
+    {ParamId::tremRate, "trem_rate", "Rate", "Hz", 0.5f, 12.0f, 5.0f},
+    {ParamId::tremDepth, "trem_depth", "Depth", "", 0.0f, 10.0f, 5.0f},
+
+    {ParamId::chorusOn, "chorus_on", "Chorus", "", 0.0f, 1.0f, 0.0f, ParamKind::onOff},
+    {ParamId::chorusRate, "chorus_rate", "Rate", "Hz", 0.1f, 5.0f, 0.8f},
+    {ParamId::chorusDepth, "chorus_depth", "Depth", "", 0.0f, 10.0f, 5.0f},
+    {ParamId::chorusMix, "chorus_mix", "Mix", "", 0.0f, 10.0f, 5.0f},
+
+    {ParamId::springOn, "spring_on", "Spring reverb", "", 0.0f, 1.0f, 0.0f, ParamKind::onOff},
+    {ParamId::springMix, "spring_mix", "Mix", "", 0.0f, 10.0f, 3.0f},
+    {ParamId::springDecay, "spring_decay", "Decay", "s", 0.5f, 5.0f, 2.0f},
+    {ParamId::springTone, "spring_tone", "Tone", "", 0.0f, 10.0f, 5.0f},
+
+    {ParamId::roomOn, "room_on", "Room reverb", "", 0.0f, 1.0f, 0.0f, ParamKind::onOff},
+    {ParamId::roomMix, "room_mix", "Mix", "", 0.0f, 10.0f, 3.0f},
+    {ParamId::roomSize, "room_size", "Size", "", 0.0f, 10.0f, 5.0f},
+    {ParamId::roomDecay, "room_decay", "Decay", "s", 0.2f, 8.0f, 1.5f},
+    {ParamId::roomDamping, "room_damping", "Damping", "", 0.0f, 10.0f, 5.0f},
 }};
 
 constexpr const ParamInfo& paramInfo(ParamId id) { return kParams[static_cast<std::size_t>(id)]; }
+
+/// The nearest value that the control can have: within its range, and whole for
+/// switches and modes. `value` must be finite.
+float allowedValue(const ParamInfo& info, float value) noexcept;
 
 std::string_view voicingKey(Voicing voicing);
 std::optional<Voicing> voicingFromKey(std::string_view key);
@@ -59,7 +111,7 @@ struct AmpSettings {
 };
 
 /// Written by control threads, read by the audio thread. All operations are
-/// lock-free. Values are clamped to range; non-finite values are ignored.
+/// lock-free. Values become allowedValue(); non-finite values are ignored.
 class ParamBank {
 public:
     ParamBank() { apply(AmpSettings{}); }
@@ -69,6 +121,9 @@ public:
     {
         return values_[static_cast<std::size_t>(id)].load(std::memory_order_relaxed);
     }
+
+    /// For switches and modes.
+    bool isOn(ParamId id) const noexcept { return get(id) >= 0.5f; }
 
     void setVoicing(Voicing v) noexcept { voicing_.store(static_cast<int>(v), std::memory_order_relaxed); }
     Voicing voicing() const noexcept { return static_cast<Voicing>(voicing_.load(std::memory_order_relaxed)); }

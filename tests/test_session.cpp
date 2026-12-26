@@ -5,6 +5,8 @@
 #include "tests/temp_dir.hpp"
 #include "ui/session.hpp"
 
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -22,6 +24,9 @@ Session example()
     session.sound.settings.cabEnabled = false;
     session.sound.settings[ParamId::gain] = 7.3f;
     session.sound.settings[ParamId::gate] = -90.0f;
+    session.sound.settings[ParamId::springOn] = 1.0f;
+    session.sound.settings[ParamId::springDecay] = 3.3f;
+    session.sound.settings[ParamId::tremMode] = 1.0f;
     session.sound.irPath = "/media/stick/cab.wav";
     session.input = "USB Audio:capture_FL";
     session.outputLeft = "Speakers:playback_FL";
@@ -56,6 +61,58 @@ TEST_CASE(session_round_trip)
 
     std::ofstream(dir / "blocked") << "x";
     CHECK_THROWS(saveSession(example(), dir / "blocked/session.json"), SessionError);
+}
+
+TEST_CASE(session_from_before_effects)
+{
+    // As saved by the first version, word for word.
+    const TempDir dir;
+    const auto file = dir / "session.json";
+    std::ofstream(file) << R"({
+  "bufferSize": 128,
+  "bypass": true,
+  "format": "ampie-session",
+  "input": "USB Audio:capture_FL",
+  "outputLeft": "Speakers:playback_FL",
+  "outputRight": "Speakers:playback_FR",
+  "sound": {
+    "cab": {
+      "enabled": true,
+      "ir": "/media/stick/cab.wav"
+    },
+    "format": "ampie-preset",
+    "name": "Lead",
+    "params": {
+      "bass": 5.5,
+      "gain": 7.300000190734863,
+      "gate": -60.0,
+      "input": 0.0,
+      "master": -6.0,
+      "mid": 6.0,
+      "presence": 3.5,
+      "treble": 5.0
+    },
+    "version": 1,
+    "voicing": "lead"
+  },
+  "version": 1
+}
+)";
+    std::string problem;
+    const Session session = loadSession(file, problem);
+    CHECK_MSG(problem.empty(), problem);
+    Session expected;
+    expected.sound.name = "Lead";
+    expected.sound.irPath = "/media/stick/cab.wav";
+    expected.sound.settings.voicing = Voicing::lead;
+    const std::array<float, kAmpParamCount> values{0.0f, -60.0f, 7.3f, 5.5f, 6.0f, 5.0f, 3.5f, -6.0f};
+    std::copy(values.begin(), values.end(), expected.sound.settings.values.begin());
+    expected.input = "USB Audio:capture_FL";
+    expected.outputLeft = "Speakers:playback_FL";
+    expected.outputRight = "Speakers:playback_FR";
+    expected.bufferSize = 128;
+    expected.bypass = true;
+    CHECK(session == expected);
 }
 
 TEST_CASE(session_damaged)

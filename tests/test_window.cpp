@@ -143,7 +143,8 @@ void writeIr(const std::filesystem::path& path)
 
 void testKnobs(MainWindow& window, ParamBank& params)
 {
-    for (const auto& info : kParams) {
+    for (std::size_t i = 0; i < kAmpParamCount; ++i) {
+        const ParamInfo& info = kParams[i];
         const std::string key(info.key);
         auto& knob = find<Knob>(window, ("knob-" + key).c_str());
         CHECK_MSG(knob.get_focusable(), key);

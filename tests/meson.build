@@ -17,13 +17,14 @@ foreach name : [
   'usable_default_level',
   'halfband_filters', 'aliasing', 'tone_controls', 'presence_control',
   'noise_gate', 'limiter',
+  'effects_off_change_nothing', 'effects_at_maximum', 'effects_are_heard',
   'delay_line', 'effects_silence', 'effects_switched_off', 'effects_extreme_settings',
   'effects_stay_stable', 'effects_block_sizes', 'effects_switching', 'effects_smooth_controls',
   'effects_reset', 'compressor', 'tremolo', 'vibrato', 'chorus', 'spring_reverb',
   'spring_reverb_drip', 'spring_reverb_aliasing', 'room_reverb', 'reverbs_decay_to_silence',
   'ir_convolution', 'ir_preparation', 'ir_files', 'cabinet_switching',
   'ir_handover_threads',
-  'preset_round_trip', 'preset_rejects_malformed', 'preset_ir_file', 'param_bank',
+  'preset_round_trip', 'preset_versions', 'preset_rejects_malformed', 'preset_ir_file', 'param_bank',
 ]
   test(name, ampie_tests, args: name, timeout: 120)
 endforeach
@@ -74,7 +75,7 @@ ampie_ui_tests = executable('ampie-ui-tests',
 foreach name : [
   'knob_steps', 'knob_dragging', 'meter_movement', 'display_texts', 'device_choices', 'preset_choices',
   'starter_presets', 'preset_library', 'preset_library_names', 'preset_library_problems',
-  'session_round_trip', 'session_damaged', 'session_engine',
+  'session_round_trip', 'session_from_before_effects', 'session_damaged', 'session_engine',
 ]
   test(name, ampie_ui_tests, args: name)
 endforeach

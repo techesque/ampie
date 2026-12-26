@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The complete amplifier: input gain, gate, preamp, tone, power amp, cabinet,
-// master and limiter. Mono in, mono out.
+// effects, master and limiter. Mono in, mono out.
 #pragma once
 
 #include "dsp/cabinet.hpp"
+#include "dsp/chorus.hpp"
 #include "dsp/common.hpp"
+#include "dsp/compressor.hpp"
 #include "dsp/filters.hpp"
 #include "dsp/limiter.hpp"
 #include "dsp/noise_gate.hpp"
@@ -14,7 +16,10 @@
 #include "dsp/power_amp.hpp"
 #include "dsp/preamp.hpp"
 #include "dsp/ramp.hpp"
+#include "dsp/room_reverb.hpp"
+#include "dsp/spring_reverb.hpp"
 #include "dsp/tone_stack.hpp"
+#include "dsp/tremolo_vibrato.hpp"
 
 #include <cstddef>
 
@@ -43,9 +48,11 @@ public:
 
 private:
     void tick() noexcept;
+    void setEffectControls(bool atOnce) noexcept;
     void applyVoicing(Voicing voicing) noexcept;
     void updateVoicingFade() noexcept;
     void processChunk(const float* in, float* out, std::size_t n) noexcept;
+    void silenceFaults(float* buffer, std::size_t n) noexcept;
     void recoverFromFault() noexcept;
 
     ParamBank params_;
@@ -60,6 +67,11 @@ private:
     ToneStack tone_;
     PowerAmp power_;
     Cabinet cabinet_;
+    Compressor compressor_;
+    TremoloVibrato tremolo_;
+    Chorus chorus_;
+    SpringReverb spring_;
+    RoomReverb room_;
     LinearRamp master_;
     LinearRamp bypassMix_;  // 0 = amp, 1 = dry
     SafetyLimiter limiter_;

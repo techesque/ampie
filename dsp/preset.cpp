@@ -8,7 +8,9 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <initializer_list>
+#include <limits>
 
 namespace ampie {
 
@@ -17,7 +19,19 @@ namespace {
 using nlohmann::json;
 
 constexpr std::string_view kFormat = "ampie-preset";
-constexpr int kVersion = 1;
+/// Version 2 added the controls of the effects. Programs that only know version 1
+/// reject files with those, so a preset that does without them is still written as
+/// version 1, and stays usable there.
+constexpr int kPlainVersion = 1;
+constexpr int kEffectsVersion = 2;
+
+bool usesEffectParams(const AmpSettings& settings)
+{
+    const AmpSettings defaults;
+    return std::any_of(kParams.begin(), kParams.end(), [&](const ParamInfo& info) {
+        return isEffectParam(info.id) && settings[info.id] != defaults[info.id];
+    });
+}
 
 [[noreturn]] void fail(const std::string& message) { throw PresetError("invalid preset: " + message); }
 
@@ -42,7 +56,7 @@ std::string readString(const json& object, const char* key)
     return it->get<std::string>();
 }
 
-void readParams(const json& params, AmpSettings& settings)
+void readParams(const json& params, int version, AmpSettings& settings)
 {
     if (!params.is_object())
         fail("\"params\" must be an object");
@@ -51,12 +65,16 @@ void readParams(const json& params, AmpSettings& settings)
                                        [&](const ParamInfo& p) { return p.key == item.key(); });
         if (info == kParams.end())
             fail("unknown parameter " + inQuotes(item.key()));
+        if (isEffectParam(info->id) && version < kEffectsVersion)
+            fail(inQuotes(item.key()) + " needs \"version\": " + std::to_string(kEffectsVersion));
         if (!item.value().is_number())
             fail(inQuotes(item.key()) + " must be a number");
-        const double value = item.value().get<double>();
+        const double exact = item.value().get<double>();
+        // Compared as a float, because 0.1 as a double is below a lowest value of 0.1f.
+        const float value = std::fabs(exact) < 1e6 ? static_cast<float>(exact) : std::numeric_limits<float>::infinity();
         if (!(value >= info->min && value <= info->max))
             fail(inQuotes(item.key()) + " is out of range");
-        settings[info->id] = static_cast<float>(value);
+        settings[info->id] = allowedValue(*info, value);
     }
 }
 
@@ -64,13 +82,15 @@ void readParams(const json& params, AmpSettings& settings)
 
 std::string presetToJson(const Preset& preset)
 {
+    const bool effects = usesEffectParams(preset.settings);
     json params = json::object();
     for (const auto& info : kParams)
-        params[std::string(info.key)] = preset.settings[info.id];
+        if (effects || !isEffectParam(info.id))
+            params[std::string(info.key)] = preset.settings[info.id];
 
     const json root = {
         {"format", kFormat},
-        {"version", kVersion},
+        {"version", effects ? kEffectsVersion : kPlainVersion},
         {"name", preset.name},
         {"voicing", voicingKey(preset.settings.voicing)},
         {"params", params},
@@ -98,7 +118,7 @@ Preset presetFromJson(std::string_view text)
     const auto version = root.find("version");
     if (version == root.end() || !version->is_number_integer())
         fail("the version is missing");
-    if (*version != kVersion)
+    if (*version != kPlainVersion && *version != kEffectsVersion)
         fail("unsupported version " + version->dump());
 
     Preset preset;
@@ -112,7 +132,7 @@ Preset presetFromJson(std::string_view text)
         preset.settings.voicing = *voicing;
     }
     if (const auto params = root.find("params"); params != root.end())
-        readParams(*params, preset.settings);
+        readParams(*params, version->get<int>(), preset.settings);
     if (const auto cab = root.find("cab"); cab != root.end()) {
         requireObject(*cab, "\"cab\"", {"enabled", "ir"});
         if (const auto enabled = cab->find("enabled"); enabled != cab->end()) {

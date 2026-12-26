@@ -27,9 +27,11 @@ std::string valueText(const ParamInfo& info, float value)
     if (value <= info.min && (info.id == ParamId::gate || info.id == ParamId::master))
         return "Off";
     const auto number = static_cast<double>(value);
-    if (info.unit.empty())
-        return format("%.1f", number);
-    return format(value == 0.0f ? "%.1f " : "%+.1f ", number) + std::string(info.unit);
+    if (info.unit == "dB")
+        return format(value == 0.0f ? "%.1f dB" : "%+.1f dB", number);
+    if (info.unit.empty() || info.unit == ":1")  // a ratio is written without a space
+        return format("%.1f", number) + std::string(info.unit);
+    return format("%.1f ", number) + std::string(info.unit);
 }
 
 Choices inputChoices(const EngineStatus& status)

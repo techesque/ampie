@@ -103,6 +103,12 @@ TEST_CASE(display_texts)
     CHECK(valueText(paramInfo(ParamId::input), -20.0f) == "-20.0 dB");
     CHECK(valueText(paramInfo(ParamId::master), -60.0f) == "Off");
     CHECK(valueText(paramInfo(ParamId::gate), -90.0f) == "Off");
+    CHECK(valueText(paramInfo(ParamId::compThreshold), -60.0f) == "-60.0 dB");
+    CHECK(valueText(paramInfo(ParamId::compMakeup), 6.0f) == "+6.0 dB");
+    CHECK(valueText(paramInfo(ParamId::compRatio), 4.0f) == "4.0:1");
+    CHECK(valueText(paramInfo(ParamId::compRelease), 150.0f) == "150.0 ms");
+    CHECK(valueText(paramInfo(ParamId::tremRate), 5.0f) == "5.0 Hz");
+    CHECK(valueText(paramInfo(ParamId::roomDecay), 1.5f) == "1.5 s");
 
     EngineStatus status;
     CHECK(statusTexts(status).sampleRate == "Connecting…");

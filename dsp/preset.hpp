@@ -25,6 +25,8 @@ struct PresetError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+/// Written as version 1, which older programs can read, unless a control of an effect
+/// differs from its default.
 std::string presetToJson(const Preset& preset);
 
 /// Settings missing from the file keep their defaults. Anything malformed,

@@ -6,6 +6,7 @@
 #include "dsp/common.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace ampie {
 
@@ -23,6 +24,12 @@ std::optional<Voicing> voicingFromKey(std::string_view key)
     return std::nullopt;
 }
 
+float allowedValue(const ParamInfo& info, float value) noexcept
+{
+    const float inRange = std::clamp(value, info.min, info.max);
+    return info.kind == ParamKind::number ? inRange : std::round(inRange);
+}
+
 AmpSettings::AmpSettings()
 {
     for (std::size_t i = 0; i < kParamCount; ++i)
@@ -33,8 +40,7 @@ void ParamBank::set(ParamId id, float value) noexcept
 {
     if (!isFinite(value))
         return;
-    const auto& info = paramInfo(id);
-    values_[static_cast<std::size_t>(id)].store(std::clamp(value, info.min, info.max), std::memory_order_relaxed);
+    values_[static_cast<std::size_t>(id)].store(allowedValue(paramInfo(id), value), std::memory_order_relaxed);
 }
 
 void ParamBank::apply(const AmpSettings& settings) noexcept

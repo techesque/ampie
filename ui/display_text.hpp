@@ -13,7 +13,7 @@
 
 namespace ampie {
 
-/// "5.0", "+3.0 dB", or "Off" where the minimum switches something off.
+/// "5.0", "+3.0 dB", "5.0 Hz", "4.0:1", or "Off" where the minimum switches something off.
 std::string valueText(const ParamInfo& info, float value);
 
 /// The contents of a drop-down list.

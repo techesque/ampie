@@ -44,6 +44,11 @@ void AmpChain::prepare(double sampleRate)
     tone_.prepare(sampleRate);
     power_.prepare(sampleRate);
     cabinet_.prepare(sampleRate);
+    compressor_.prepare(sampleRate);
+    tremolo_.prepare(sampleRate);
+    chorus_.prepare(sampleRate);
+    spring_.prepare(sampleRate);
+    room_.prepare(sampleRate);
     limiter_.prepare(sampleRate);
 }
 
@@ -81,6 +86,7 @@ void AmpChain::tick() noexcept
     bypassMix_.setTarget(params_.bypass() ? 1.0f : 0.0f);
     muteGain_.setTarget(params_.muted() ? 0.0f : 1.0f);
     cabinet_.tick(params_.cabEnabled(), firstTick_);
+    setEffectControls(firstTick_);
 
     if (firstTick_) {
         // Start at the requested settings instead of gliding to them.
@@ -94,6 +100,42 @@ void AmpChain::tick() noexcept
         tone_.tick();
         power_.tick();
     }
+}
+
+/// Knobs without a unit go from 0 to 10, and the effects take them from 0 to 1.
+void AmpChain::setEffectControls(bool atOnce) noexcept
+{
+    const auto value = [this](ParamId id) { return params_.get(id); };
+    const auto share = [this](ParamId id) { return params_.get(id) * 0.1f; };
+
+    compressor_.setControls({.on = params_.isOn(ParamId::compOn),
+                             .thresholdDb = value(ParamId::compThreshold),
+                             .ratio = value(ParamId::compRatio),
+                             .attackMs = value(ParamId::compAttack),
+                             .releaseMs = value(ParamId::compRelease),
+                             .makeupDb = value(ParamId::compMakeup)},
+                            atOnce);
+    tremolo_.setControls({.on = params_.isOn(ParamId::tremOn),
+                          .vibrato = params_.isOn(ParamId::tremMode),
+                          .rateHz = value(ParamId::tremRate),
+                          .depth = share(ParamId::tremDepth)},
+                         atOnce);
+    chorus_.setControls({.on = params_.isOn(ParamId::chorusOn),
+                         .rateHz = value(ParamId::chorusRate),
+                         .depth = share(ParamId::chorusDepth),
+                         .mix = share(ParamId::chorusMix)},
+                        atOnce);
+    spring_.setControls({.on = params_.isOn(ParamId::springOn),
+                         .mix = share(ParamId::springMix),
+                         .decaySeconds = value(ParamId::springDecay),
+                         .tone = share(ParamId::springTone)},
+                        atOnce);
+    room_.setControls({.on = params_.isOn(ParamId::roomOn),
+                       .mix = share(ParamId::roomMix),
+                       .size = share(ParamId::roomSize),
+                       .decaySeconds = value(ParamId::roomDecay),
+                       .damping = share(ParamId::roomDamping)},
+                      atOnce);
 }
 
 void AmpChain::applyVoicing(Voicing voicing) noexcept
@@ -138,11 +180,15 @@ void AmpChain::processChunk(const float* in, float* out, std::size_t n) noexcept
     for (std::size_t i = 0; i < n; ++i)
         wet[i] *= voicingFade_.next();
     cabinet_.process(wet, n);
+    silenceFaults(wet, n);
 
-    if (!std::all_of(wet, wet + n, isFinite)) {
-        std::fill_n(wet, n, 0.0f);
-        recoverFromFault();
-    }
+    // Each of these leaves the signal alone while it is switched off.
+    compressor_.process(wet, n);
+    tremolo_.process(wet, n);
+    chorus_.process(wet, n);
+    spring_.process(wet, n);
+    room_.process(wet, n);
+    silenceFaults(wet, n);
 
     for (std::size_t i = 0; i < n; ++i) {
         const float amp = wet[i] * master_.next();
@@ -152,6 +198,16 @@ void AmpChain::processChunk(const float* in, float* out, std::size_t n) noexcept
     limiter_.process(out, n);
     for (std::size_t i = 0; i < n; ++i)
         out[i] *= muteGain_.next();
+}
+
+/// Checked before the effects, so that a fault cannot get into their delay lines and
+/// come out later, and again after them.
+void AmpChain::silenceFaults(float* buffer, std::size_t n) noexcept
+{
+    if (std::all_of(buffer, buffer + n, isFinite))
+        return;
+    std::fill_n(buffer, n, 0.0f);
+    recoverFromFault();
 }
 
 /// Something upstream produced NaN or infinity. Clear every filter so it cannot
@@ -164,6 +220,11 @@ void AmpChain::recoverFromFault() noexcept
     tone_.reset();
     power_.reset();
     cabinet_.reset();
+    compressor_.reset();
+    tremolo_.reset();
+    chorus_.reset();
+    spring_.reset();
+    room_.reset();
     voicingFade_.snap(0.0f);
     settleTicks_ = static_cast<int>(kSettleSeconds * sampleRate_ / kTickSamples);
 }

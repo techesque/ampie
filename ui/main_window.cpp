@@ -27,7 +27,7 @@ constexpr float kInputClip = 0.999f;
 /// the limiter is at work.
 constexpr float kOutputLimit = SafetyLimiter::kCeiling * 0.999f;
 
-constexpr std::array<ParamId, kParamCount> kKnobOrder{
+constexpr std::array<ParamId, kAmpParamCount> kKnobOrder{
     ParamId::input, ParamId::gain,     ParamId::bass,   ParamId::mid,
     ParamId::treble, ParamId::presence, ParamId::master, ParamId::gate,
 };

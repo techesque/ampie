@@ -23,7 +23,7 @@ public:
         float ratio = 4.0f;
         float attackMs = 10.0f;
         float releaseMs = 150.0f;
-        float makeupDb = 0.0f;
+        float makeupDb = 6.0f;
     };
 
     void prepare(double sampleRate);

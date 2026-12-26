@@ -3,6 +3,7 @@
 
 // Whole-chain behaviour: silence, safety, block sizes, fades and level matching.
 #include "dsp/amp_chain.hpp"
+#include "dsp/denormals.hpp"
 #include "tests/check.hpp"
 
 #include <algorithm>
@@ -42,6 +43,14 @@ double largestStep(const std::vector<float>& x, std::size_t from, std::size_t to
     return top;
 }
 
+constexpr std::array kSwitches{ParamId::compOn, ParamId::tremOn, ParamId::chorusOn, ParamId::springOn, ParamId::roomOn};
+
+void switchEffects(AmpChain& chain, bool on)
+{
+    for (const ParamId id : kSwitches)
+        chain.params().set(id, on ? 1.0f : 0.0f);
+}
+
 std::vector<float> decayingNoise(std::size_t n, unsigned seed)
 {
     auto x = noise(1.0, n, seed);
@@ -79,14 +88,19 @@ TEST_CASE(silence)
 
 TEST_CASE(decays_to_silence)
 {
-    AmpChain chain;
-    chain.prepare(48000.0);
-    chain.params().set(ParamId::gate, -90.0f);
-    chain.params().set(ParamId::gain, 10.0f);
-    chain.params().setVoicing(Voicing::lead);
-    process(chain, guitar(0.5, 48000));
-    const auto tail = process(chain, std::vector<float>(5 * 48000, 0.0f));
-    CHECK_MSG(peak(tail, 4 * 48000) < 1e-6, std::to_string(peak(tail, 4 * 48000)));
+    for (const bool effects : {false, true}) {
+        AmpChain chain;
+        chain.prepare(48000.0);
+        chain.params().set(ParamId::gate, -90.0f);
+        chain.params().set(ParamId::gain, 10.0f);
+        chain.params().setVoicing(Voicing::lead);
+        switchEffects(chain, effects);
+        process(chain, guitar(0.5, 48000));
+        const auto tail = process(chain, std::vector<float>(9 * 48000, 0.0f));
+        const std::size_t from = (effects ? 8 : 4) * 48000;
+        CHECK_MSG(peak(tail, from) < 1e-6, std::to_string(peak(tail, from)));
+        CHECK(!effects || rms(tail) > 1e-3);  // there was a tail
+    }
 }
 
 static void checkExtremeSettings(Voicing voicing)
@@ -107,7 +121,7 @@ static void checkExtremeSettings(Voicing voicing)
     signals.push_back(huge);
 
     for (const auto& signal : signals) {
-        for (unsigned corner = 0; corner < (1u << kParamCount); corner += 3) {  // min/max combinations
+        const auto check = [&](unsigned corner) {  // one bit per control: lowest or highest
             AmpChain chain;
             chain.prepare(48000.0);
             for (std::size_t p = 0; p < kParamCount; ++p)
@@ -116,7 +130,14 @@ static void checkExtremeSettings(Voicing voicing)
             chain.params().setCabEnabled(corner % 2 == 0);
             const auto out = process(chain, signal);
             CHECK_MSG(safe(out), "corner " + std::to_string(corner) + " peak " + std::to_string(peak(out)));
-        }
+        };
+        static_assert(kParamCount < 32);
+        for (unsigned corner = 0; corner < (1u << kAmpParamCount); corner += 3)  // the effects are off
+            check(corner);
+        // With the effects there are too many combinations to try them all.
+        std::mt19937 random(11);
+        for (int i = 0; i < 60; ++i)
+            check(static_cast<unsigned>(random()) & ((1u << kParamCount) - 1u));
     }
 }
 
@@ -175,9 +196,11 @@ TEST_CASE(invalid_input)
 TEST_CASE(internal_fault)
 {
     // A corrupt IR, built by hand because prepareIr() would reject it, stands in
-    // for a DSP bug: the result must be silence, then recovery.
+    // for a DSP bug: the result must be silence, then recovery. The effects are on,
+    // so that a tail left in one of them would be heard.
     AmpChain chain;
     chain.prepare(48000.0);
+    switchEffects(chain, true);
     const auto in = guitar(0.3, 48000);
     process(chain, in);
 
@@ -197,11 +220,13 @@ TEST_CASE(block_sizes)
 {
     const auto in = guitar(0.4, 24000);
     for (const Voicing voicing : kVoicings) {
+        const bool effects = voicing != Voicing::clean;  // on in some, and switched in all
         const auto renderWith = [&](auto nextBlock) {
             AmpChain chain;
             chain.prepare(48000.0);
             chain.params().setVoicing(voicing);
             chain.publishIr(prepareIr(decayingNoise(3000, 5), 48000.0, 48000.0));
+            switchEffects(chain, effects);
             std::vector<float> out(in.size());
             for (std::size_t i = 0; i < in.size();) {
                 // Changes on sample 9600 must land identically as well.
@@ -210,6 +235,9 @@ TEST_CASE(block_sizes)
                     chain.params().set(ParamId::treble, 8.0f);
                     chain.params().setVoicing(Voicing::crunch);
                     chain.params().setCabEnabled(false);
+                    chain.params().set(ParamId::tremMode, 1.0f);
+                    chain.params().set(ParamId::roomSize, 9.0f);
+                    switchEffects(chain, !effects);
                 }
                 const std::size_t limit = i < 9600 ? 9600 : in.size();
                 const std::size_t n = std::min<std::size_t>(nextBlock(), limit - i);
@@ -289,6 +317,7 @@ TEST_CASE(mute_and_bypass)
 {
     AmpChain chain;
     chain.prepare(48000.0);
+    switchEffects(chain, true);  // these are bypassed as well
     chain.params().setMuted(true);
     const auto in = guitar(0.3, 9600);
     CHECK(peak(process(chain, in)) == 0.0);
@@ -337,7 +366,141 @@ TEST_CASE(smooth_changes)
     check("bypass", [](AmpChain& c) { c.params().setBypass(true); });
     check("cab off", [](AmpChain& c) { c.params().setCabEnabled(false); });
     check("voicing", [](AmpChain& c) { c.params().setVoicing(Voicing::crunch); });
+    for (const ParamId id : kSwitches)
+        check(paramInfo(id).key.data(), [id](AmpChain& c) { c.params().set(id, 1.0f); });
     check("load IR", [](AmpChain& c) { c.publishIr(prepareIr({1.0f}, 48000.0, 48000.0)); });
+}
+
+TEST_CASE(effects_off_change_nothing)
+{
+    // The amplifier as it was before there were any effects, put together by hand.
+    // With all of them switched off, not a single bit may differ, whatever their
+    // other controls say.
+    const auto in = guitar(0.4, 48000);
+    for (const Voicing voicing : kVoicings) {
+        const VoicingSpec& spec = voicingSpec(voicing);
+        const AmpSettings defaults;
+        OnePole dcBlocker;
+        NoiseGate gate;
+        Preamp preamp;
+        ToneStack tone;
+        PowerAmp power;
+        Cabinet cabinet;
+        SafetyLimiter limiter;
+        dcBlocker.setFrequency(10.0, 48000.0);
+        gate.prepare(48000.0);
+        preamp.prepare(48000.0);
+        tone.prepare(48000.0);
+        power.prepare(48000.0);
+        cabinet.prepare(48000.0);
+        limiter.prepare(48000.0);
+
+        gate.setThreshold(defaults[ParamId::gate]);
+        tone.setTargets(defaults[ParamId::bass], defaults[ParamId::mid], defaults[ParamId::treble]);
+        power.setPresence(defaults[ParamId::presence]);
+        preamp.setVoicing(spec, defaults[ParamId::gain]);
+        tone.setVoicing(spec);
+        power.setVoicing(spec);
+        auto expected = in;
+        for (std::size_t i = 0; i < expected.size(); i += kTickSamples) {
+            float* const part = expected.data() + i;
+            const ScopedFlushDenormals flushDenormals;
+            cabinet.tick(true, i == 0);
+            for (std::size_t k = 0; k < kTickSamples; ++k)
+                part[k] = static_cast<float>(dcBlocker.highpass(part[k]));
+            gate.process(part, kTickSamples);
+            preamp.process(part, kTickSamples);
+            tone.process(part, kTickSamples);
+            power.process(part, kTickSamples);
+            cabinet.process(part, kTickSamples);
+            for (std::size_t k = 0; k < kTickSamples; ++k)
+                part[k] *= dbToGain(defaults[ParamId::master]);
+            limiter.process(part, kTickSamples);
+        }
+
+        for (const bool moved : {false, true}) {
+            AmpChain chain;
+            chain.prepare(48000.0);
+            chain.params().setVoicing(voicing);
+            if (moved)
+                for (const auto& info : kParams)
+                    if (isEffectParam(info.id) && info.kind != ParamKind::onOff)
+                        chain.params().set(info.id, info.max);
+            CHECK_MSG(process(chain, in) == expected, voicingKey(voicing).data());
+        }
+
+        // And again after they have been in use.
+        AmpChain used;
+        used.prepare(48000.0);
+        used.params().setVoicing(voicing);
+        AmpChain unused;
+        unused.prepare(48000.0);
+        unused.params().setVoicing(voicing);
+        switchEffects(used, true);
+        CHECK(process(used, in) != process(unused, in));
+        switchEffects(used, false);
+        process(used, in);
+        process(unused, in);
+        // The limiter remembers louder passages for a while.
+        process(used, std::vector<float>(96000, 0.0f));
+        process(unused, std::vector<float>(96000, 0.0f));
+        CHECK(process(used, in) == process(unused, in));
+    }
+}
+
+TEST_CASE(effects_at_maximum)
+{
+    // Everything on and turned up, also into the longest reverbs, for every rate.
+    for (const double rate : {8000.0, 44100.0, 48000.0, 96000.0, 192000.0, 384000.0}) {
+        for (const float mode : {0.0f, 1.0f}) {
+            AmpChain chain;
+            chain.prepare(rate);
+            for (const auto& info : kParams)
+                chain.params().set(info.id, info.max);
+            chain.params().set(ParamId::compThreshold, -60.0f);
+            chain.params().set(ParamId::tremMode, mode);
+            chain.params().setVoicing(Voicing::lead);
+            const auto out = process(chain, guitar(1.0, static_cast<std::size_t>(rate), rate), 256);
+            CHECK_MSG(safe(out), std::to_string(rate) + ": peak " + std::to_string(peak(out)));
+            CHECK_MSG(rms(out) > 0.01, std::to_string(rate));
+        }
+    }
+}
+
+TEST_CASE(effects_are_heard)
+{
+    // Each switch does something, and only its own effect.
+    const auto in = guitar(0.3, 48000);
+    const auto render = [&](auto change) {
+        AmpChain chain;
+        chain.prepare(48000.0);
+        change(chain.params());
+        return process(chain, in);
+    };
+    const auto off = render([](ParamBank&) {});
+    std::vector<std::vector<float>> all{off};
+    for (const ParamId id : kSwitches) {
+        const auto on = render([id](ParamBank& params) { params.set(id, 1.0f); });
+        for (const auto& other : all)
+            CHECK_MSG(on != other, paramInfo(id).key.data());
+        all.push_back(on);
+        std::printf("  %-10s %+.1f dB\n", paramInfo(id).key.data(), toDb(rms(on) / rms(off)));
+        CHECK(std::fabs(toDb(rms(on) / rms(off))) < 6.0);  // the defaults are not a shock
+    }
+    // Every other control of an effect changes the sound while the effect is on.
+    for (const auto& info : kParams) {
+        if (!isEffectParam(info.id) || info.kind == ParamKind::onOff)
+            continue;
+        const auto with = [&](float value) {
+            return render([&](ParamBank& params) {
+                for (const ParamId id : kSwitches)
+                    if (id < info.id && info.id < static_cast<ParamId>(static_cast<std::size_t>(id) + 6))
+                        params.set(id, 1.0f);
+                params.set(info.id, value);
+            });
+        };
+        CHECK_MSG(with(info.min) != with(info.max), info.key.data());
+    }
 }
 
 TEST_CASE(voicings_differ)

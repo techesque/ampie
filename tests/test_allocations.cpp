@@ -94,6 +94,31 @@ TEST_CASE(no_allocations)
     CHECK_MSG(calls == 0, std::to_string(calls) + " allocator calls");
 }
 
+/// With every effect on, while its controls and switches move.
+TEST_CASE(no_allocations_effects)
+{
+    calls = 0;
+    AmpChain chain;
+    chain.prepare(48000.0);
+    std::mt19937 random(6);
+    const auto in = guitar(0.5, 512);
+    std::vector<float> out(in.size());
+    for (int block = 0; block < 2000; ++block) {
+        for (const auto& info : kParams) {
+            if (!isEffectParam(info.id))
+                continue;
+            if (info.kind == ParamKind::onOff)
+                chain.params().set(info.id, block % 100 < 90 ? 1.0f : 0.0f);
+            else if (random() % 20 == 0)
+                chain.params().set(info.id, random() % 2 ? info.max : info.min);
+        }
+        watching = true;
+        chain.process(in.data(), out.data(), 1 + random() % in.size());
+        watching = false;
+    }
+    CHECK_MSG(calls == 0, std::to_string(calls) + " allocator calls");
+}
+
 /// The same for the layer that the JACK callback calls.
 TEST_CASE(no_allocations_live)
 {
