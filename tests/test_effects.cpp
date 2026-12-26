@@ -7,6 +7,7 @@
 #include "dsp/compressor.hpp"
 #include "dsp/delay_line.hpp"
 #include "dsp/denormals.hpp"
+#include "dsp/tremolo_vibrato.hpp"
 #include "tests/check.hpp"
 
 #include <algorithm>
@@ -75,6 +76,10 @@ void forEachEffect(Test test)
     test("compressor", Compressor{},
          std::vector<C>{{true}, {true, -60.0f, 20.0f, 0.5f, 10.0f, 24.0f}, {true, -60.0f, 20.0f, 100.0f, 1000.0f, 24.0f},
                         {true, 0.0f, 1.0f, 0.5f, 10.0f, 0.0f}});
+    using T = TremoloVibrato::Controls;
+    test("tremolo", TremoloVibrato{}, std::vector<T>{{true}, {true, false, 12.0f, 1.0f}, {true, false, 0.5f, 0.0f}});
+    test("vibrato", TremoloVibrato{},
+         std::vector<T>{{true, true}, {true, true, 12.0f, 1.0f}, {true, true, 0.5f, 1.0f}, {true, true, 0.5f, 0.0f}});
 }
 
 bool allFinite(const std::vector<float>& x) { return std::all_of(x.begin(), x.end(), isFinite); }
@@ -101,6 +106,25 @@ double largestDifference(const std::vector<float>& a, const std::vector<float>& 
     for (std::size_t i = 0; i < a.size(); ++i)
         worst = std::max(worst, std::fabs(static_cast<double>(a[i]) - b[i]));
     return worst;
+}
+
+/// How the phase of a tone moves, in radians, one value every 5 ms.
+std::vector<float> phaseOf(const std::vector<float>& x, double hz, std::size_t from)
+{
+    constexpr std::size_t kStep = 240;
+    std::vector<float> phases;
+    double previous = 0.0;
+    for (std::size_t i = from; i + kStep <= x.size(); i += kStep) {
+        std::complex<double> sum = 0.0;
+        for (std::size_t k = i; k < i + kStep; ++k)
+            sum += static_cast<double>(x[k]) *
+                   std::polar(1.0, -2.0 * std::numbers::pi * std::fmod(hz * static_cast<double>(k) / 48000.0, 1.0));
+        double phase = std::arg(sum);
+        phase += 2.0 * std::numbers::pi * std::round((previous - phase) / (2.0 * std::numbers::pi));
+        phases.push_back(static_cast<float>(phase));
+        previous = phase;
+    }
+    return phases;
 }
 
 }  // namespace
@@ -340,4 +364,54 @@ TEST_CASE(compressor)
     CHECK(std::fabs(timeTo63(10.0f, 100.0f, true) - 10.0) < 1.0);
     CHECK(std::fabs(timeTo63(50.0f, 100.0f, true) - 50.0) < 3.0);
     CHECK(std::fabs(timeTo63(1.0f, 200.0f, false) - 200.0) < 10.0);
+}
+
+TEST_CASE(tremolo)
+{
+    // A modulated level puts a component on each side of a tone, at a distance of
+    // exactly the rate.
+    for (const float rate : {2.0f, 5.0f, 12.0f}) {
+        const auto out = fresh<TremoloVibrato>({true, false, rate, 1.0f}, sine(1000.0, 0.5, 5 * 48000));
+        const auto at = [&](double hz) { return amplitudeAt(out, hz, 48000) / 0.5; };
+        CHECK(std::fabs(at(1000.0) - 0.5) < 0.01);
+        CHECK(std::fabs(at(1000.0 - rate) - 0.25) < 0.01 && std::fabs(at(1000.0 + rate) - 0.25) < 0.01);
+        CHECK(at(1000.0 + 1.5 * rate) < 0.01 && at(1000.0 + 2.0 * rate) < 0.01);
+    }
+    // Between full level and nothing at full depth, and untouched at none.
+    const auto level = [](float depth) {
+        return fresh<TremoloVibrato>({true, false, 1.0f, depth}, std::vector<float>(48000, 0.5f));
+    };
+    const auto full = level(1.0f);
+    CHECK(std::fabs(peak(full) - 0.5) < 1e-4 && *std::min_element(full.begin(), full.end()) < 1e-4f);
+    const auto half = level(0.5f);
+    CHECK(std::fabs(*std::min_element(half.begin(), half.end()) - 0.25f) < 1e-3f);
+    CHECK(level(0.0f) == std::vector<float>(48000, 0.5f));
+}
+
+TEST_CASE(vibrato)
+{
+    for (const float rate : {3.0f, 5.0f, 8.0f}) {
+        const auto out = fresh<TremoloVibrato>({true, true, rate, 1.0f}, sine(1000.0, 0.5, 5 * 48000));
+        const auto phases = phaseOf(out, 1000.0, 48000);
+        const auto at = [&](double hz) { return amplitudeAt(phases, hz, 0, 200.0); };
+        // The pitch is the slope of the phase, so this is the largest bend.
+        const double bend = at(rate) * rate / 1000.0;
+        CHECK_MSG(std::fabs(bend - TremoloVibrato::kLargestBend) < 0.002, std::to_string(bend));
+        CHECK(at(1.5 * rate) < 0.05 * at(rate) && at(2.0 * rate) < 0.05 * at(rate));
+        CHECK(std::fabs(peak(out, 48000) - 0.5) < 0.01);  // the level stays
+    }
+    // Without depth it only delays, by one sample.
+    const auto in = guitar(0.4, 9600);
+    const auto out = fresh<TremoloVibrato>({true, true, 5.0f, 0.0f}, in);
+    CHECK(std::equal(out.begin() + 1, out.end(), in.begin()));
+
+    // Changing the mode does not click.
+    const auto low = sine(110.0, 0.3, 24000);
+    for (const bool toVibrato : {true, false}) {
+        TremoloVibrato effect;
+        effect.prepare(48000.0);
+        run(effect, {true, !toVibrato, 5.0f, 0.5f}, low);
+        const auto after = goOn(effect, {true, toVibrato, 5.0f, 0.5f}, low);
+        CHECK(largestStep(after, 0, 4800) < 1.5 * largestStep(low, 0, low.size()));
+    }
 }

@@ -14,6 +14,7 @@ ampie_dsp = static_library('ampie-dsp',
   'preset.cpp',
   'text_file.cpp',
   'tone_stack.cpp',
+  'tremolo_vibrato.cpp',
   'voicing.cpp',
   include_directories: root_inc,
   dependencies: [sndfile_dep, json_dep])
