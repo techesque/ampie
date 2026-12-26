@@ -19,7 +19,7 @@ foreach name : [
   'noise_gate', 'limiter',
   'delay_line', 'effects_silence', 'effects_switched_off', 'effects_extreme_settings',
   'effects_stay_stable', 'effects_block_sizes', 'effects_switching', 'effects_smooth_controls',
-  'effects_reset', 'compressor', 'tremolo', 'vibrato',
+  'effects_reset', 'compressor', 'tremolo', 'vibrato', 'chorus',
   'ir_convolution', 'ir_preparation', 'ir_files', 'cabinet_switching',
   'ir_handover_threads',
   'preset_round_trip', 'preset_rejects_malformed', 'preset_ir_file', 'param_bank',

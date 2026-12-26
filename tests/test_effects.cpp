@@ -3,6 +3,7 @@
 
 // The effects after the cabinet, each on its own. test_chain.cpp covers them as part
 // of the amplifier.
+#include "dsp/chorus.hpp"
 #include "dsp/common.hpp"
 #include "dsp/compressor.hpp"
 #include "dsp/delay_line.hpp"
@@ -80,6 +81,9 @@ void forEachEffect(Test test)
     test("tremolo", TremoloVibrato{}, std::vector<T>{{true}, {true, false, 12.0f, 1.0f}, {true, false, 0.5f, 0.0f}});
     test("vibrato", TremoloVibrato{},
          std::vector<T>{{true, true}, {true, true, 12.0f, 1.0f}, {true, true, 0.5f, 1.0f}, {true, true, 0.5f, 0.0f}});
+    using H = Chorus::Controls;
+    test("chorus", Chorus{},
+         std::vector<H>{{true}, {true, 5.0f, 1.0f, 1.0f}, {true, 0.1f, 1.0f, 1.0f}, {true, 0.1f, 0.0f, 0.0f}});
 }
 
 bool allFinite(const std::vector<float>& x) { return std::all_of(x.begin(), x.end(), isFinite); }
@@ -414,4 +418,25 @@ TEST_CASE(vibrato)
         const auto after = goOn(effect, {true, toVibrato, 5.0f, 0.5f}, low);
         CHECK(largestStep(after, 0, 4800) < 1.5 * largestStep(low, 0, low.size()));
     }
+}
+
+TEST_CASE(chorus)
+{
+    const auto in = guitar(0.4, 48000);
+    CHECK(fresh<Chorus>({true, 0.8f, 1.0f, 0.0f}, in) == in);  // mix 0 is dry, bit for bit
+    double previous = 0.0;
+    for (const float mix : {0.1f, 0.3f, 0.6f, 1.0f}) {
+        const auto out = fresh<Chorus>({true, 0.8f, 1.0f, mix}, in);
+        const double difference = largestDifference(out, in);
+        CHECK(difference > previous);
+        previous = difference;
+        CHECK(std::fabs(toDb(rms(out) / rms(in))) < 3.0);  // about as loud as before
+    }
+    CHECK(previous > 0.1);
+
+    // The pitch of the copy moves at the set rate.
+    const auto out = fresh<Chorus>({true, 2.0f, 1.0f, 1.0f}, sine(1000.0, 0.5, 5 * 48000));
+    const auto phases = phaseOf(out, 1000.0, 48000);
+    CHECK(amplitudeAt(phases, 2.0, 0, 200.0) > 1.0);
+    CHECK(amplitudeAt(phases, 3.0, 0, 200.0) < 0.05 * amplitudeAt(phases, 2.0, 0, 200.0));
 }
