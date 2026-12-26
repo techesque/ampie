@@ -8,6 +8,7 @@
 #include "dsp/compressor.hpp"
 #include "dsp/delay_line.hpp"
 #include "dsp/denormals.hpp"
+#include "dsp/room_reverb.hpp"
 #include "dsp/spring_reverb.hpp"
 #include "dsp/tremolo_vibrato.hpp"
 #include "tests/check.hpp"
@@ -88,6 +89,10 @@ void forEachEffect(Test test)
     using S = SpringReverb::Controls;
     test("spring reverb", SpringReverb{},
          std::vector<S>{{true}, {true, 1.0f, 5.0f, 1.0f}, {true, 1.0f, 5.0f, 0.0f}, {true, 1.0f, 0.5f, 1.0f}});
+    using R = RoomReverb::Controls;
+    test("room reverb", RoomReverb{},
+         std::vector<R>{{true}, {true, 1.0f, 0.0f, 8.0f, 0.0f}, {true, 1.0f, 1.0f, 8.0f, 0.0f},
+                        {true, 1.0f, 0.0f, 0.2f, 1.0f}});
 }
 
 bool allFinite(const std::vector<float>& x) { return std::all_of(x.begin(), x.end(), isFinite); }
@@ -548,6 +553,40 @@ TEST_CASE(spring_reverb_aliasing)
     }
 }
 
+TEST_CASE(room_reverb)
+{
+    const auto respond = [](float mix, float size, float decay, float damping) {
+        return fresh<RoomReverb>({true, mix, size, decay, damping}, impulse(6 * 48000));
+    };
+    const auto in = guitar(0.4, 24000);
+    CHECK(fresh<RoomReverb>({true, 0.0f, 0.5f, 1.5f, 0.5f}, in) == in);  // mix 0 is dry
+    const auto tail = [&](float mix) { return rms(respond(mix, 0.5f, 1.5f, 0.5f), 4800); };
+    CHECK(tail(0.2f) < tail(0.5f) && tail(0.5f) < tail(1.0f));
+
+    for (const float decay : {0.3f, 1.5f, 5.0f}) {
+        const double seconds = decaySeconds(respond(1.0f, 0.5f, decay, 0.0f));
+        const double damped = decaySeconds(respond(1.0f, 0.5f, decay, 1.0f));
+        std::printf("  decay %.1f s: measured %.2f s, damped %.2f s\n", static_cast<double>(decay), seconds, damped);
+        CHECK(seconds > 0.7 * decay && seconds < 1.3 * decay);
+        CHECK(damped < seconds);
+    }
+
+    // In a larger room, the first echo takes longer.
+    const auto firstEcho = [&](float size) {
+        const auto out = respond(1.0f, size, 1.5f, 0.0f);
+        return std::find_if(out.begin() + 1, out.end(), [](float s) { return std::fabs(s) > 1e-4f; }) - out.begin();
+    };
+    CHECK(firstEcho(0.0f) * 2 < firstEcho(0.5f) && firstEcho(0.5f) < firstEcho(1.0f));
+
+    // The echoes become dense: no gaps in a stretch of 5 ms.
+    const auto dense = respond(1.0f, 0.5f, 1.5f, 0.3f);
+    for (std::size_t from = 9600; from < 14400; from += 240) {
+        const std::vector<float> part(dense.begin() + static_cast<std::ptrdiff_t>(from),
+                                      dense.begin() + static_cast<std::ptrdiff_t>(from) + 240);
+        CHECK(rms(part) > 0.2 * rms({dense.begin() + 9600, dense.begin() + 14400}));
+    }
+}
+
 TEST_CASE(reverbs_decay_to_silence)
 {
     const auto tail = [](auto effect, const auto& controls) {
@@ -560,4 +599,5 @@ TEST_CASE(reverbs_decay_to_silence)
         CHECK_MSG(peak(out, 4 * 48000) < 1e-6, std::string(name) + ": " + std::to_string(peak(out, 4 * 48000)));
     };
     check(tail(SpringReverb{}, SpringReverb::Controls{true, 1.0f, 1.5f, 1.0f}), "spring reverb");
+    check(tail(RoomReverb{}, RoomReverb::Controls{true, 1.0f, 0.5f, 1.5f, 0.5f}), "room reverb");
 }
