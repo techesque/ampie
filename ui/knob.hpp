@@ -35,7 +35,9 @@ protected:
 /// taking it, so the Tab key would skip the knobs.
 class Knob : public AccessibleRange, public KnobClassInit, public Gtk::Widget {
 public:
-    explicit Knob(const ParamInfo& info);
+    /// `accessibleName` is what screen readers say, for a label that is not clear
+    /// without its surroundings.
+    explicit Knob(const ParamInfo& info, const Glib::ustring& accessibleName = {}, int dialSize = 72);
     ~Knob() override;
 
     const ParamInfo& info() const { return model_.info(); }

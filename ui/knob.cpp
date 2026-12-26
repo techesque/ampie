@@ -3,6 +3,7 @@
 
 #include "ui/knob.hpp"
 
+#include "ui/control_keys.hpp"
 #include "ui/display_text.hpp"
 
 #include <glibmm/private/interface_p.h>
@@ -61,8 +62,6 @@ Glib::Value<T> boxed(const T& content)
     return value;
 }
 
-bool has(Gdk::ModifierType state, Gdk::ModifierType modifier) { return (state & modifier) == modifier; }
-
 }  // namespace
 
 AccessibleRange::AccessibleRange() : Glib::Interface(rangeClass.init()) {}
@@ -71,7 +70,7 @@ KnobClassInit::KnobClassInit() : Glib::ExtraClassInit(ampieKnobClassInit) {}
 
 // --- Knob -------------------------------------------------------------------
 
-Knob::Knob(const ParamInfo& info)
+Knob::Knob(const ParamInfo& info, const Glib::ustring& accessibleName, int dialSize)
     : Glib::ObjectBase("AmpieKnob"), model_(info)
 {
     const auto layout = std::dynamic_pointer_cast<Gtk::BoxLayout>(get_layout_manager());
@@ -87,8 +86,8 @@ Knob::Knob(const ParamInfo& info)
     name_.set_text(label);
     name_.add_css_class("knob-name");
     dial_.add_css_class("dial");
-    dial_.set_content_width(72);
-    dial_.set_content_height(72);
+    dial_.set_content_width(dialSize);
+    dial_.set_content_height(dialSize);
     dial_.set_draw_func(sigc::mem_fun(*this, &Knob::draw));
     valueLabel_.add_css_class("knob-value");
     valueLabel_.set_width_chars(8);
@@ -96,7 +95,7 @@ Knob::Knob(const ParamInfo& info)
                               static_cast<Gtk::Widget*>(&valueLabel_)})
         part->set_parent(*this);
 
-    update_property(Gtk::Accessible::Property::LABEL, boxed(label));
+    update_property(Gtk::Accessible::Property::LABEL, boxed(accessibleName.empty() ? label : accessibleName));
     update_property(Gtk::Accessible::Property::VALUE_MIN, boxed(static_cast<double>(info.min)));
     update_property(Gtk::Accessible::Property::VALUE_MAX, boxed(static_cast<double>(info.max)));
 
@@ -204,43 +203,9 @@ bool Knob::onScroll(double dx, double dy)
 
 bool Knob::onKey(guint key, Gdk::ModifierType state)
 {
-    if (has(state, Gdk::ModifierType::CONTROL_MASK) || has(state, Gdk::ModifierType::ALT_MASK))
-        return false;
-    const bool fine = has(state, Gdk::ModifierType::SHIFT_MASK);
-    const auto change = [this](auto action) {
-        edit(action);
-        return true;
-    };
-    switch (key) {
-    case GDK_KEY_Up:
-    case GDK_KEY_KP_Up:
-    case GDK_KEY_Right:
-    case GDK_KEY_KP_Right:
-        return change([=](KnobModel& model) { model.step(1.0, fine); });
-    case GDK_KEY_Down:
-    case GDK_KEY_KP_Down:
-    case GDK_KEY_Left:
-    case GDK_KEY_KP_Left:
-        return change([=](KnobModel& model) { model.step(-1.0, fine); });
-    case GDK_KEY_Page_Up:
-    case GDK_KEY_KP_Page_Up:
-        return change([](KnobModel& model) { model.page(1.0); });
-    case GDK_KEY_Page_Down:
-    case GDK_KEY_KP_Page_Down:
-        return change([](KnobModel& model) { model.page(-1.0); });
-    case GDK_KEY_Home:
-    case GDK_KEY_KP_Home:
-        return change([](KnobModel& model) { model.set(model.info().min); });
-    case GDK_KEY_End:
-    case GDK_KEY_KP_End:
-        return change([](KnobModel& model) { model.set(model.info().max); });
-    case GDK_KEY_BackSpace:
-    case GDK_KEY_Delete:
-    case GDK_KEY_KP_Delete:
-        return change([](KnobModel& model) { model.reset(); });
-    default:
-        return false;
-    }
+    bool handled = false;
+    edit([&](KnobModel& model) { handled = applyKey(model, key, state); });
+    return handled;
 }
 
 // --- Drawing ----------------------------------------------------------------

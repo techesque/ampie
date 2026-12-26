@@ -73,7 +73,7 @@ ampie_ui_tests = executable('ampie-ui-tests',
   dependencies: [ampie_ui_dep, test_deps])
 
 foreach name : [
-  'knob_steps', 'knob_dragging', 'meter_movement', 'display_texts', 'device_choices', 'preset_choices',
+  'knob_steps', 'knob_dragging', 'slider_positions', 'meter_movement', 'display_texts', 'device_choices', 'preset_choices',
   'starter_presets', 'preset_library', 'preset_library_names', 'preset_library_problems',
   'session_round_trip', 'session_from_before_effects', 'session_damaged', 'session_engine',
 ]

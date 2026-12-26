@@ -7,6 +7,7 @@
 
 #include "audio/audio_engine.hpp"
 #include "ui/choice_box.hpp"
+#include "ui/effect_section.hpp"
 #include "ui/knob.hpp"
 #include "ui/message_bar.hpp"
 #include "ui/meter.hpp"
@@ -39,6 +40,7 @@ private:
     void buildAmpPanel();
     void buildPresets();
     void buildCabinet();
+    void buildEffects();
     void buildStatusBar();
 
     /// Shows the current control values, for when something else has set them.
@@ -101,6 +103,8 @@ private:
     Gtk::Box panel_{Gtk::Orientation::HORIZONTAL, 16};
     Meter inputMeter_;
     Meter outputMeter_;
+    Gtk::ScrolledWindow scroller_;  // for windows that are too small for everything
+    Gtk::Box column_{Gtk::Orientation::VERTICAL, 12};
     Gtk::Box face_{Gtk::Orientation::VERTICAL, 12};
     Gtk::Box soundRow_{Gtk::Orientation::HORIZONTAL, 8};
     Gtk::Box voicingBox_{Gtk::Orientation::HORIZONTAL};
@@ -126,6 +130,9 @@ private:
     Gtk::Label cabinetName_;
     Gtk::Button loadIr_{"Load IR…"};
     Gtk::Button clearIr_{"Use built-in"};
+
+    std::array<Gtk::Box, 2> effectRows_;
+    std::vector<std::unique_ptr<EffectSection>> effects_;
 
     Gtk::Box statusBar_{Gtk::Orientation::HORIZONTAL, 22};
     Gtk::Label rateText_;

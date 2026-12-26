@@ -6,6 +6,7 @@
 #include "ui/display_text.hpp"
 #include "ui/knob_model.hpp"
 #include "ui/meter_ballistics.hpp"
+#include "ui/slider_model.hpp"
 
 #include <cmath>
 #include <limits>
@@ -63,6 +64,55 @@ TEST_CASE(knob_dragging)
     for (int i = 0; i < 16; ++i)
         gain.step(0.125, false);
     CHECK(near(gain.value(), 6.5));
+}
+
+TEST_CASE(slider_positions)
+{
+    // A threshold in dB is spread evenly.
+    SliderModel threshold(paramInfo(ParamId::compThreshold));
+    CHECK(near(threshold.value(), -20.0) && near(threshold.position(), 2.0 / 3.0));
+    threshold.setPosition(0.5);
+    CHECK(near(threshold.value(), -30.0) && near(threshold.position(), 0.5));
+    threshold.step(1.0, false);
+    CHECK(near(threshold.value(), -29.0));
+    threshold.step(-1.0, true);
+    CHECK(near(threshold.value(), -29.1));
+    threshold.page(1.0);
+    CHECK(near(threshold.value(), -24.1));
+
+    // Times by their ratio: halfway between 10 and 1000 ms is 100 ms.
+    SliderModel release(paramInfo(ParamId::compRelease));
+    release.setPosition(0.5);
+    CHECK(near(release.value(), 100.0) && near(release.position(), 0.5));
+    release.setPosition(0.0);
+    CHECK(release.value() == 10.0f && release.position() == 0.0);
+    release.setPosition(1.0);
+    CHECK(release.value() == 1000.0f && near(release.position(), 1.0));
+    release.set(100.0);
+    release.step(20.0, false);
+    CHECK(near(release.value(), 1000.0));
+    for (int i = 0; i < 200; ++i)
+        release.step(-1.0, true);
+    CHECK(release.value() == 10.0f);
+
+    // There and back leaves every value where it was.
+    for (const ParamId id : {ParamId::compThreshold, ParamId::compAttack, ParamId::compRelease}) {
+        SliderModel model(paramInfo(id));
+        for (int i = 0; i <= 100; ++i) {
+            model.setPosition(i / 100.0);
+            const float value = model.value();
+            SliderModel other(paramInfo(id));
+            other.set(value);
+            other.setPosition(other.position());
+            CHECK(other.value() == value);
+        }
+        model.reset();
+        CHECK(model.value() == paramInfo(id).def);
+        model.setPosition(7.0);
+        CHECK(model.value() == paramInfo(id).max);
+        model.setPosition(std::numeric_limits<double>::quiet_NaN());
+        CHECK(model.value() == paramInfo(id).max);
+    }
 }
 
 TEST_CASE(meter_movement)
@@ -149,6 +199,9 @@ TEST_CASE(display_texts)
 
 TEST_CASE(preset_choices)
 {
+    CHECK(tremoloChoices(false) == (Choices{{"Tremolo", "Vibrato"}, 0}));
+    CHECK(tremoloChoices(true) == (Choices{{"Tremolo", "Vibrato"}, 1}));
+
     const std::vector<std::string> names{"Clean", "Lead"};
     CHECK(presetChoices(names, "", false) == (Choices{names, {}}));
     CHECK(presetChoices(names, "Lead", false) == (Choices{names, 1}));

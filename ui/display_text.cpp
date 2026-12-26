@@ -90,6 +90,8 @@ Choices presetChoices(const std::vector<std::string>& names, const std::string& 
     return choices;
 }
 
+Choices tremoloChoices(bool vibrato) { return {{"Tremolo", "Vibrato"}, vibrato ? 1u : 0u}; }
+
 StatusTexts statusTexts(const EngineStatus& status)
 {
     if (!status.running)

@@ -37,6 +37,9 @@ Choices bufferChoices(const EngineStatus& status);
 /// changed it is no longer selected, so that it can be chosen again.
 Choices presetChoices(const std::vector<std::string>& names, const std::string& current, bool changed);
 
+/// In the order of the values of the parameter.
+Choices tremoloChoices(bool vibrato);
+
 struct StatusTexts {
     std::string sampleRate;
     std::string buffer;

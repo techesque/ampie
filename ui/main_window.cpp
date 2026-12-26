@@ -34,6 +34,45 @@ constexpr std::array<ParamId, kAmpParamCount> kKnobOrder{
 
 constexpr std::array<const char*, kVoicingCount> kVoicingNames{"Clean", "Crunch", "Lead"};
 
+/// In the order of the signal. A threshold and times are shown as sliders, because
+/// they cover a wide range in which the exact place matters, and are easier to compare
+/// with each other that way. Everything else is a knob, as on the amplifier.
+const std::array<std::vector<EffectSpec>, 2>& effectSpecs()
+{
+    static const std::array<std::vector<EffectSpec>, 2> rows{{
+        {
+            {.onOff = ParamId::compOn,
+             .tooltip = "Evens out the level: turns down what is louder than the threshold",
+             .mode = {},
+             .sliders = {ParamId::compThreshold, ParamId::compAttack, ParamId::compRelease},
+             .knobs = {ParamId::compRatio, ParamId::compMakeup}},
+            {.onOff = ParamId::tremOn,
+             .tooltip = "Moves the level (tremolo) or the pitch (vibrato) up and down",
+             .mode = ParamId::tremMode,
+             .sliders = {},
+             .knobs = {ParamId::tremRate, ParamId::tremDepth}},
+        },
+        {
+            {.onOff = ParamId::chorusOn,
+             .tooltip = "Adds a copy that drifts in pitch, as if two guitars were playing",
+             .mode = {},
+             .sliders = {},
+             .knobs = {ParamId::chorusRate, ParamId::chorusDepth, ParamId::chorusMix}},
+            {.onOff = ParamId::springOn,
+             .tooltip = "The splashy reverb of the springs in a guitar amplifier",
+             .mode = {},
+             .sliders = {},
+             .knobs = {ParamId::springMix, ParamId::springDecay, ParamId::springTone}},
+            {.onOff = ParamId::roomOn,
+             .tooltip = "The reverb of a room, from small to large",
+             .mode = {},
+             .sliders = {},
+             .knobs = {ParamId::roomMix, ParamId::roomSize, ParamId::roomDecay, ParamId::roomDamping}},
+        },
+    }};
+    return rows;
+}
+
 Gtk::Label& captionFor(Gtk::Widget& control, const char* text)
 {
     auto* label = Gtk::make_managed<Gtk::Label>(text);
@@ -57,13 +96,14 @@ MainWindow::MainWindow(AudioEngine& engine, const std::filesystem::path& configF
                    "holding the level at -1 dB. Turn down Master if it stays on.")
 {
     set_title("ampie");
-    set_default_size(960, 520);
+    set_default_size(960, 760);
 
     root_.add_css_class("ampie");
     buildTopBar();
     buildPresets();
     buildAmpPanel();
     buildCabinet();
+    buildEffects();
     buildStatusBar();
     root_.append(topBar_);
     root_.append(audioMessage_);
@@ -206,10 +246,19 @@ void MainWindow::buildAmpPanel()
     face_.append(knobRow_);
     face_.append(cabinet_);
 
+    // The amplifier and its effects scroll together if the window is too small. The
+    // meters and the mute button always stay in view.
+    column_.append(face_);
+    scroller_.set_name("scroller");
+    scroller_.set_policy(Gtk::PolicyType::NEVER, Gtk::PolicyType::AUTOMATIC);
+    scroller_.set_hexpand(true);
+    scroller_.set_min_content_height(200);
+    scroller_.set_child(column_);
+
     panel_.add_css_class("panel");
     panel_.set_vexpand(true);
     panel_.append(inputMeter_);
-    panel_.append(face_);
+    panel_.append(scroller_);
     panel_.append(outputMeter_);
 }
 
@@ -299,6 +348,16 @@ void MainWindow::buildCabinet()
     cabinet_.append(clearIr_);
 }
 
+void MainWindow::buildEffects()
+{
+    for (std::size_t row = 0; row < effectRows_.size(); ++row) {
+        effectRows_[row].set_spacing(12);
+        for (const EffectSpec& spec : effectSpecs()[row])
+            effectRows_[row].append(*effects_.emplace_back(std::make_unique<EffectSection>(spec, engine_.params())));
+        column_.append(effectRows_[row]);
+    }
+}
+
 void MainWindow::buildStatusBar()
 {
     statusBar_.add_css_class("status-bar");
@@ -323,6 +382,8 @@ void MainWindow::showControls()
         knob->setValue(params.get(knob->info().id));
     voicings_[static_cast<std::size_t>(params.voicing())].set_active(true);
     cabinetSwitch_.set_active(params.cabEnabled());
+    for (const auto& effect : effects_)
+        effect->showControls();
     bypass_.set_active(params.bypass());
     updating_ = false;
 }
@@ -371,6 +432,8 @@ void MainWindow::onStatus(const EngineStatus& status)
     cabinetName_.set_tooltip_text(status.chosenIr().string());
     clearIr_.set_sensitive(!status.chosenIr().empty());
     showPresets();
+    for (const auto& effect : effects_)
+        effect->showMode();
 
     const StatusTexts texts = statusTexts(status);
     rateText_.set_text(texts.sampleRate);

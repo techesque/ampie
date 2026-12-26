@@ -25,6 +25,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <tuple>
 
 using namespace ampie;
 using namespace test;
@@ -141,11 +142,24 @@ void writeIr(const std::filesystem::path& path)
     sf_close(file);
 }
 
-void testKnobs(MainWindow& window, ParamBank& params)
+/// What a screen reader says. Works because GTK_A11Y is "test".
+bool isCalled(Gtk::Widget& widget, const char* name)
 {
-    for (std::size_t i = 0; i < kAmpParamCount; ++i) {
-        const ParamInfo& info = kParams[i];
+    char* problem =
+        gtk_test_accessible_check_property(GTK_ACCESSIBLE(widget.gobj()), GTK_ACCESSIBLE_PROPERTY_LABEL, name);
+    const bool ok = !problem;
+    g_free(problem);
+    return ok;
+}
+
+/// Those in the window, of the amplifier or of the effects. The effects have to be on.
+void testKnobs(MainWindow& window, ParamBank& params, bool effects)
+{
+    for (const ParamInfo& info : kParams) {
         const std::string key(info.key);
+        if (isEffectParam(info.id) != effects || info.kind != ParamKind::number ||
+            (effects && !findIn<Knob>(window, "knob-" + key)))
+            continue;  // testEffects() makes sure that nothing is missing
         auto& knob = find<Knob>(window, ("knob-" + key).c_str());
         CHECK_MSG(knob.get_focusable(), key);
         CHECK_MSG(knob.get_accessible_role() == Gtk::Accessible::Role::SLIDER,
@@ -188,6 +202,126 @@ void testKnobs(MainWindow& window, ParamBank& params)
         CHECK_MSG(params.get(info.id) < info.def, key);  // the next drag works again
         press(knob, GDK_KEY_Delete);
     }
+}
+
+void testSliders(MainWindow& window, ParamBank& params)
+{
+    for (const ParamId id : {ParamId::compThreshold, ParamId::compAttack, ParamId::compRelease}) {
+        const ParamInfo& info = paramInfo(id);
+        const std::string key(info.key);
+        auto& scale = find<Gtk::Scale>(window, ("slider-" + key).c_str());
+        auto& slider = dynamic_cast<Slider&>(*scale.get_parent());
+        auto& shown = dynamic_cast<Gtk::Label&>(*slider.get_last_child());
+        CHECK_MSG(scale.get_focusable() && slider.value() == info.def, key);
+        CHECK_MSG(isCalled(scale, ("Compressor: " + std::string(info.label)).c_str()), key);
+
+        CHECK_MSG(press(scale, GDK_KEY_End) && params.get(id) == info.max && scale.get_value() == 1.0, key);
+        CHECK_MSG(press(scale, GDK_KEY_Home) && params.get(id) == info.min && scale.get_value() == 0.0, key);
+        CHECK_MSG(press(scale, GDK_KEY_Delete) && params.get(id) == info.def, key);
+        CHECK_MSG(shown.get_text() == valueText(info, info.def), std::string(shown.get_text()));
+        CHECK_MSG(press(scale, GDK_KEY_Right) && params.get(id) > info.def, key);
+        const float coarse = params.get(id) - info.def;
+        CHECK_MSG(press(scale, GDK_KEY_Left) && std::fabs(params.get(id) - info.def) < 1e-3f, key);
+        CHECK_MSG(press(scale, GDK_KEY_Up, GDK_SHIFT_MASK) && params.get(id) > info.def, key);
+        CHECK_MSG(params.get(id) - info.def < 0.5f * coarse, key);
+        CHECK_MSG(!press(scale, GDK_KEY_Tab), key);
+
+        // With the pointer, and through a screen reader.
+        scale.set_value(0.5);
+        CHECK_MSG(params.get(id) > info.min && params.get(id) < info.max && slider.value() == params.get(id), key);
+        CHECK_MSG(shown.get_text() == valueText(info, params.get(id)), std::string(shown.get_text()));
+        auto* range = GTK_ACCESSIBLE_RANGE(scale.gobj());
+        CHECK_MSG(GTK_ACCESSIBLE_RANGE_GET_IFACE(range)->set_current_value(range, 1.0), key);
+        CHECK_MSG(params.get(id) == info.max, key);
+        press(scale, GDK_KEY_BackSpace);
+    }
+}
+
+void testEffects(MainWindow& window, ParamBank& params)
+{
+    // Every control of every effect is there.
+    for (const auto& info : kParams) {
+        const std::string key(info.key);
+        if (isEffectParam(info.id))
+            CHECK_MSG(findIn(window, "switch-" + key) || findIn(window, "mode-" + key) || findIn(window, "knob-" + key) ||
+                          findIn(window, "slider-" + key),
+                      key);
+    }
+
+    // The switches, and what they grey out.
+    for (const auto& [id, control, title] :
+         {std::tuple{ParamId::compOn, "slider-comp_attack", "Compressor"},
+          std::tuple{ParamId::tremOn, "mode-trem_mode", "Tremolo / vibrato"},
+          std::tuple{ParamId::chorusOn, "knob-chorus_mix", "Chorus"},
+          std::tuple{ParamId::springOn, "knob-spring_tone", "Spring reverb"},
+          std::tuple{ParamId::roomOn, "knob-room_damping", "Room reverb"}}) {
+        auto& toggle = find<Gtk::Switch>(window, ("switch-" + std::string(paramInfo(id).key)).c_str());
+        auto& part = find(window, control);
+        CHECK_MSG(!toggle.get_active() && toggle.is_sensitive() && !part.is_sensitive() && part.get_mapped(), title);
+        // Named by the visible label next to it.
+        auto* label = dynamic_cast<Gtk::Label*>(toggle.get_next_sibling());
+        CHECK_MSG(label && label->get_text() == title && label->get_mnemonic_widget() == &toggle, title);
+        CHECK_MSG(gtk_test_accessible_has_relation(GTK_ACCESSIBLE(toggle.gobj()), GTK_ACCESSIBLE_RELATION_LABELLED_BY),
+                  title);
+        CHECK_MSG(toggle.activate(), title);  // what Space and Return do
+        CHECK_MSG(uiEventually([&] { return params.isOn(id); }) && part.is_sensitive(), title);
+    }
+
+    testKnobs(window, params, true);
+    testSliders(window, params);
+    CHECK(isCalled(find(window, "knob-chorus_mix"), "Chorus: Mix"));
+    CHECK(!isCalled(find(window, "knob-chorus_mix"), "Mix"));  // so the check itself works
+    CHECK(isCalled(find(window, "knob-room_mix"), "Room reverb: Mix"));
+
+    auto& mode = find<ChoiceBox>(window, "mode-trem_mode");
+    CHECK(mode.get_selected() == 0 && mode.choices().labels.size() == 2);
+    mode.set_selected(1);
+    CHECK(params.isOn(ParamId::tremMode));
+    uiRunFor(std::chrono::milliseconds(250));
+    CHECK(mode.get_selected() == 1 && mode.choices().selected == 1);
+    mode.set_selected(0);
+    CHECK(!params.isOn(ParamId::tremMode));
+
+    // The Tab key goes through a section, and past the controls of one that is off.
+    find<Gtk::Switch>(window, "switch-spring_on").set_active(false);
+    CHECK(find(window, "switch-comp_on").grab_focus());
+    for (const char* next :
+         {"slider-comp_threshold", "slider-comp_attack", "slider-comp_release", "knob-comp_ratio", "knob-comp_makeup",
+          "switch-trem_on", "mode-trem_mode", "knob-trem_rate", "knob-trem_depth", "switch-chorus_on",
+          "knob-chorus_rate", "knob-chorus_depth", "knob-chorus_mix", "switch-spring_on", "switch-room_on",
+          "knob-room_mix"}) {
+        window.child_focus(Gtk::DirectionType::TAB_FORWARD);
+        auto* focus = window.get_focus();
+        auto& expected = find(window, next);
+        // The drop-down list passes the focus on to its button.
+        CHECK_MSG(focus && (focus == &expected || focus->is_ancestor(expected)),
+                  std::string(next) + ", not " + (focus ? std::string(focus->get_name()) : "nothing"));
+    }
+
+    for (const char* name : {"switch-comp_on", "switch-trem_on", "switch-chorus_on", "switch-room_on"})
+        find<Gtk::Switch>(window, name).set_active(false);
+}
+
+/// At its usual size, the window shows everything without scrolling. In a smaller one,
+/// everything can still be reached.
+void testFit(MainWindow& window)
+{
+    const auto height = find<Gtk::ScrolledWindow>(window, "scroller").get_vadjustment();
+    const auto describe = [&] {
+        return std::to_string(window.get_width()) + "x" + std::to_string(window.get_height()) + ", " +
+               std::to_string(height->get_page_size()) + " of " + std::to_string(height->get_upper()) + " shown";
+    };
+    CHECK_MSG(uiEventually([&] { return window.get_height() == 760; }), describe());
+    CHECK_MSG(window.get_width() == 960 && height->get_upper() <= height->get_page_size(), describe());
+
+    window.set_default_size(900, 500);
+    CHECK_MSG(uiEventually([&] { return height->get_upper() > height->get_page_size(); }), describe());
+    find(window, "knob-input").grab_focus();
+    CHECK(uiEventually([&] { return height->get_value() < 100.0; }));
+    find(window, "switch-room_on").grab_focus();  // the focus is scrolled into view
+    CHECK_MSG(uiEventually([&] { return height->get_value() > 100.0; }), std::to_string(height->get_value()));
+    window.set_default_size(960, 760);
+    CHECK_MSG(uiEventually([&] { return height->get_upper() <= height->get_page_size(); }), describe());
 }
 
 /// Every knob can be reached with the Tab key, from left to right.
@@ -239,8 +373,9 @@ void testWindow(const std::filesystem::path& runtimeDir, const std::filesystem::
     CHECK(!input.get_sensitive() && !output.get_sensitive());
 
     std::printf("controls\n");
-    testKnobs(window, params);
+    testKnobs(window, params, false);
     testTabOrder(window);
+    testEffects(window, params);
     CHECK(params.snapshot() == AmpSettings{});
     CHECK(find<Gtk::ToggleButton>(window, "voicing-crunch").get_active());
     for (const auto voicing : {Voicing::clean, Voicing::lead, Voicing::crunch}) {
@@ -323,6 +458,7 @@ void testWindow(const std::filesystem::path& runtimeDir, const std::filesystem::
 
     std::printf("unplugged input\n");
     checkMinimumSize(window, "normally");
+    testFit(window);
     guitarIn.reset();
     CHECK(uiEventually([&] { return audioMessage.get_reveal_child(); }));
     CHECK(uiEventually([&] { return input.choices().labels.back() == "Test Guitar:capture_FL (not available)"; }));
@@ -390,17 +526,35 @@ void testPresets(const std::filesystem::path& dir)
     choosePreset(*window, "Lead");
     CHECK(shows("Lead") && params.get(ParamId::gain) == 6.5f);
 
-    std::printf("saving, with an impulse response\n");
+    std::printf("saving, with effects and an impulse response\n");
     press(find<Knob>(*window, "knob-gain"), GDK_KEY_Down);
+    auto& chorusSwitch = find<Gtk::Switch>(*window, "switch-chorus_on");
+    chorusSwitch.set_active(true);
+    find<Gtk::Switch>(*window, "switch-comp_on").set_active(true);
+    press(find<Gtk::Scale>(*window, "slider-comp_attack"), GDK_KEY_Right);
+    const float attack = params.get(ParamId::compAttack);
+    find<Gtk::Switch>(*window, "switch-comp_on").set_active(false);  // its settings are kept
+    params.set(ParamId::tremMode, 1.0f);
     engine.loadIr(dir / "cab.wav");
     savePresetAs(*window, " My sound ", "Save");
     CHECK(shows("My sound") && remove.get_sensitive());
     CHECK(loadPreset(presetFolder / "My sound.json").irPath == dir / "cab.wav");
     choosePreset(*window, "Clean");
     CHECK(shows("Clean") && uiEventually([&] { return text(*window, "cabinet-name") == "Built-in cabinet"; }));
+    CHECK(!chorusSwitch.get_active() && !find(*window, "knob-chorus_mix").is_sensitive());
+    CHECK(find<ChoiceBox>(*window, "mode-trem_mode").get_selected() == 0);
+    chorusSwitch.set_active(true);
+    CHECK(shows("Clean (changed)"));  // an effect counts as a change
+    chorusSwitch.set_active(false);
+    CHECK(shows("Clean"));
     choosePreset(*window, "My sound");
     CHECK(shows("My sound") && uiEventually([&] { return text(*window, "cabinet-name") == "cab.wav"; }));
     CHECK(params.get(ParamId::gain) == 6.0f);
+    CHECK(chorusSwitch.get_active() && params.isOn(ParamId::chorusOn));
+    CHECK(find(*window, "knob-chorus_mix").is_sensitive());
+    CHECK(!find<Gtk::Switch>(*window, "switch-comp_on").get_active() && !params.isOn(ParamId::compOn));
+    CHECK(params.get(ParamId::compAttack) == attack && attack > paramInfo(ParamId::compAttack).def);
+    CHECK(find<ChoiceBox>(*window, "mode-trem_mode").get_selected() == 1);
     uiRunFor(std::chrono::milliseconds(250));
     CHECK(shownPreset(*window) == "My sound");  // loading the IR does not count as a change
 
@@ -481,6 +635,8 @@ void testSession(const std::filesystem::path& runtimeDir, const std::filesystem:
         choosePreset(window, "Clean");
         CHECK(uiEventually([&] { return shownPreset(window) == "Clean"; }));
         press(find<Knob>(window, "knob-treble"), GDK_KEY_Home);
+        find<Gtk::Switch>(window, "switch-room_on").set_active(true);
+        press(find<Knob>(window, "knob-room_size"), GDK_KEY_End);
         find<Gtk::ToggleButton>(window, "bypass").set_active(true);
         click(find<Gtk::Button>(window, "mute"));
         // Saved while running as well, in case of a crash.
@@ -490,6 +646,7 @@ void testSession(const std::filesystem::path& runtimeDir, const std::filesystem:
     const Session saved = loadSession(sessionFile, problem);
     CHECK(problem.empty() && saved.sound.name == "Clean" && saved.sound.irPath == dir / "stick.wav");
     CHECK(saved.sound.settings[ParamId::treble] == 0.0f && saved.bufferSize == 64 && saved.bypass);
+    CHECK(saved.sound.settings[ParamId::roomOn] == 1.0f && saved.sound.settings[ParamId::roomSize] == 10.0f);
     CHECK(saved.input == "Test Guitar:capture_FL" && !saved.outputLeft.empty());
 
     std::printf("restoring it, with the impulse response missing\n");
@@ -507,6 +664,9 @@ void testSession(const std::filesystem::path& runtimeDir, const std::filesystem:
         CHECK(engine.params().muted() && engine.params().bypass());
         CHECK(find<Gtk::ToggleButton>(window, "bypass").get_active());
         CHECK(find<Knob>(window, "knob-treble").value() == 0.0f);
+        CHECK(find<Gtk::Switch>(window, "switch-room_on").get_active());
+        CHECK(find<Knob>(window, "knob-room_size").value() == 10.0f && find(window, "knob-room_size").is_sensitive());
+        CHECK(!find<Gtk::Switch>(window, "switch-spring_on").get_active());
         CHECK(find<Gtk::ToggleButton>(window, "voicing-clean").get_active());
         CHECK(uiEventually([&] { return shownPreset(window) == "Clean (changed)"; }));
         CHECK(uiEventually([&] { return text(window, "cabinet-name") == "stick.wav (not loaded)"; }));
@@ -576,8 +736,9 @@ int main(int argc, char** argv)
     const TempDir dir;
     const std::filesystem::path runtimeDir = dir / "run";
     usePrivateServer(runtimeDir);
-    // Nothing of the user's session is needed.
-    setenv("GTK_A11Y", "none", 1);
+    // Nothing of the user's session is needed. "test" keeps the names for screen readers
+    // inside the program, where they can be checked.
+    setenv("GTK_A11Y", "test", 1);
     setenv("GSETTINGS_BACKEND", "memory", 1);
     unsetenv("GTK_THEME");
     writeIr(dir / "cab.wav");

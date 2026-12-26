@@ -124,8 +124,51 @@ knob:focus-visible {
   border-radius: 6px;
 }
 
-.cabinet switch:checked {
+.ampie switch:checked {
   background-color: @accent;
+}
+
+/* --- Effects --- */
+
+.effect {
+  padding: 10px 12px;
+  background-color: @face;
+  border: 1px solid @edge;
+  border-radius: 8px;
+}
+
+.effect-name {
+  font-weight: bold;
+}
+
+.effect .knob-name {
+  font-size: 0.9em;
+  letter-spacing: 0;
+}
+
+.effect .knob-value {
+  font-size: 0.9em;
+}
+
+.effect scale {
+  padding: 6px 4px;
+}
+
+.effect scale highlight {
+  background-color: @accent;
+  border-color: @accent;
+}
+
+/* Greyed out, but the settings can still be read: only what moves is dimmed. */
+.effect-controls:disabled .knob-name,
+.effect-controls:disabled .knob-value,
+.effect-controls:disabled dropdown > button {
+  color: @dim;
+}
+
+.effect-controls:disabled .dial,
+.effect-controls:disabled scale {
+  opacity: 0.4;
 }
 
 /* --- Meters --- */
