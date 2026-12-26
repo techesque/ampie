@@ -8,6 +8,7 @@
 #include "dsp/compressor.hpp"
 #include "dsp/delay_line.hpp"
 #include "dsp/denormals.hpp"
+#include "dsp/spring_reverb.hpp"
 #include "dsp/tremolo_vibrato.hpp"
 #include "tests/check.hpp"
 
@@ -84,6 +85,9 @@ void forEachEffect(Test test)
     using H = Chorus::Controls;
     test("chorus", Chorus{},
          std::vector<H>{{true}, {true, 5.0f, 1.0f, 1.0f}, {true, 0.1f, 1.0f, 1.0f}, {true, 0.1f, 0.0f, 0.0f}});
+    using S = SpringReverb::Controls;
+    test("spring reverb", SpringReverb{},
+         std::vector<S>{{true}, {true, 1.0f, 5.0f, 1.0f}, {true, 1.0f, 5.0f, 0.0f}, {true, 1.0f, 0.5f, 1.0f}});
 }
 
 bool allFinite(const std::vector<float>& x) { return std::all_of(x.begin(), x.end(), isFinite); }
@@ -110,6 +114,27 @@ double largestDifference(const std::vector<float>& a, const std::vector<float>& 
     for (std::size_t i = 0; i < a.size(); ++i)
         worst = std::max(worst, std::fabs(static_cast<double>(a[i]) - b[i]));
     return worst;
+}
+
+std::vector<float> impulse(std::size_t n)
+{
+    std::vector<float> x(n, 0.0f);
+    x[0] = 0.5f;
+    return x;
+}
+
+/// Reverberation time: how long an impulse response takes to fall by 60 dB, from the
+/// slope between -5 and -35 dB of the energy that is still to come.
+double decaySeconds(const std::vector<float>& response, double rate = 48000.0)
+{
+    std::vector<double> left(response.size() + 1, 0.0);
+    for (std::size_t i = response.size(); i-- > 0;)
+        left[i] = left[i + 1] + static_cast<double>(response[i]) * response[i];
+    const auto reaches = [&](double db) {
+        const double level = left[0] * std::pow(10.0, db / 10.0);
+        return std::find_if(left.begin(), left.end(), [&](double e) { return e < level; }) - left.begin();
+    };
+    return 2.0 * static_cast<double>(reaches(-35.0) - reaches(-5.0)) / rate;
 }
 
 /// How the phase of a tone moves, in radians, one value every 5 ms.
@@ -439,4 +464,100 @@ TEST_CASE(chorus)
     const auto phases = phaseOf(out, 1000.0, 48000);
     CHECK(amplitudeAt(phases, 2.0, 0, 200.0) > 1.0);
     CHECK(amplitudeAt(phases, 3.0, 0, 200.0) < 0.05 * amplitudeAt(phases, 2.0, 0, 200.0));
+}
+
+TEST_CASE(spring_reverb)
+{
+    const auto respond = [](float mix, float decay, float tone) {
+        return fresh<SpringReverb>({true, mix, decay, tone}, impulse(6 * 48000));
+    };
+    const auto in = guitar(0.4, 24000);
+    CHECK(fresh<SpringReverb>({true, 0.0f, 2.0f, 0.5f}, in) == in);  // mix 0 is dry
+    const auto wet = respond(1.0f, 2.0f, 0.5f);
+    CHECK(std::fabs(peak({wet.begin(), wet.begin() + 1200})) < 1e-6);  // and at 1, nothing of the dry signal is left
+    const auto tail = [&](float mix) { return rms(respond(mix, 2.0f, 0.5f), 4800); };
+    CHECK(tail(0.2f) < tail(0.5f) && tail(0.5f) < tail(1.0f));
+
+    for (const float decay : {0.5f, 2.0f, 5.0f}) {
+        const double seconds = decaySeconds(respond(1.0f, decay, 0.5f));
+        std::printf("  decay %.1f s: measured %.2f s\n", static_cast<double>(decay), seconds);
+        CHECK(seconds > 0.75 * decay && seconds < 1.25 * decay);
+    }
+
+    // Tone takes away treble, not bass.
+    const auto dark = respond(1.0f, 2.0f, 0.0f);
+    const auto bright = respond(1.0f, 2.0f, 1.0f);
+    CHECK(toDb(amplitudeAt(bright, 3000.0) / amplitudeAt(dark, 3000.0)) > 12.0);
+    CHECK(std::fabs(toDb(amplitudeAt(bright, 200.0) / amplitudeAt(dark, 200.0))) < 1.0);
+
+    // Dispersion: within the first echo, high notes arrive later than low ones.
+    const auto arrival = [&](double hz) {
+        std::size_t best = 0;
+        double top = 0.0;
+        for (std::size_t from = 0; from < 3600; from += 48) {
+            const std::vector<float> part(bright.begin() + static_cast<std::ptrdiff_t>(from),
+                                          bright.begin() + static_cast<std::ptrdiff_t>(from) + 480);
+            if (const double level = amplitudeAt(part, hz); level > top) {
+                top = level;
+                best = from;
+            }
+        }
+        return static_cast<double>(best) / 48.0;
+    };
+    std::printf("  first echo: 400 Hz after %.0f ms, 3600 Hz after %.0f ms\n", arrival(400.0), arrival(3600.0));
+    CHECK(arrival(3600.0) > arrival(400.0) + 10.0);
+}
+
+TEST_CASE(spring_reverb_drip)
+{
+    // The drive is not linear: a hard pluck splashes more than a soft one, but does
+    // not become louder without limit.
+    const auto splash = [](double amplitude) {
+        return peak(fresh<SpringReverb>({true, 1.0f, 2.0f, 1.0f}, guitar(amplitude, 24000))) / amplitude;
+    };
+    CHECK(splash(1.0) < 0.9 * splash(0.01));
+    CHECK(splash(100.0) * 100.0 < 5.0);
+
+    // The start of a note is driven harder than the rest of it, unless it is too quiet
+    // to be a pluck.
+    const auto startAgainstRest = [](double amplitude) {
+        const auto out = fresh<SpringReverb>({true, 1.0f, 0.5f, 1.0f}, sine(1000.0, amplitude, 48000));
+        return rms({out.begin() + 1700, out.begin() + 2600}) / rms(out, 36000);
+    };
+    CHECK_MSG(startAgainstRest(0.1) > 1.3 * startAgainstRest(1e-5),
+              std::to_string(startAgainstRest(0.1)) + " against " + std::to_string(startAgainstRest(1e-5)));
+}
+
+TEST_CASE(spring_reverb_aliasing)
+{
+    // The drive runs at the plain sample rate. Harmonics above half of it fold back;
+    // this measures how strong they are at the level of a loud guitar.
+    for (const double hz : {1511.0, 2503.0, 3701.0}) {
+        const auto out = fresh<SpringReverb>({true, 1.0f, 0.5f, 1.0f}, sine(hz, 0.5, 3 * 48000));
+        const double wanted = amplitudeAt(out, hz, 96000);
+        double worst = 0.0;
+        for (int harmonic = 3; harmonic < 60; harmonic += 2) {
+            double folded = std::fmod(hz * harmonic, 48000.0);
+            if (hz * harmonic < 24000.0)
+                continue;
+            folded = std::min(folded, 48000.0 - folded);
+            worst = std::max(worst, amplitudeAt(out, folded, 96000));
+        }
+        std::printf("  %.0f Hz: strongest folded harmonic %.1f dB\n", hz, toDb(worst / wanted));
+        CHECK(toDb(worst / wanted) < -70.0);
+    }
+}
+
+TEST_CASE(reverbs_decay_to_silence)
+{
+    const auto tail = [](auto effect, const auto& controls) {
+        effect.prepare(48000.0);
+        run(effect, controls, guitar(0.5, 48000));
+        return goOn(effect, controls, std::vector<float>(5 * 48000, 0.0f));
+    };
+    const auto check = [](const std::vector<float>& out, const char* name) {
+        CHECK_MSG(peak(out) > 1e-3, name);
+        CHECK_MSG(peak(out, 4 * 48000) < 1e-6, std::string(name) + ": " + std::to_string(peak(out, 4 * 48000)));
+    };
+    check(tail(SpringReverb{}, SpringReverb::Controls{true, 1.0f, 1.5f, 1.0f}), "spring reverb");
 }
